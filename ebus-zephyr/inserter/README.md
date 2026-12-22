@@ -1,10 +1,12 @@
 # eBUS inserter for Zephyr
 
 Zephyr app for the [eBUS Adapter Shield C6](https://adapter.ebusd.eu/v5-c6/).
-So far it only listens: it logs the raw bytes between two SYN bytes and toggles
-the red LED for each telegram.
+So far it only listens: it logs each telegram, raw and decoded, at debug level
+and toggles the red LED.
 
-- `src/main.c`: the app
+- `src/main.c`: the app: UART, logging
+- `rust/`: C interface (`src/ebus.h`) to the decoder in
+  [ebus-rust/core](../../ebus-rust/core), built by CMake with cargo
 - `boards/ebus/ebus_adapter_c6`: board definition
 
 ## Build and flash
@@ -13,6 +15,7 @@ Set up the workspace as described in the [main README](../../README.md), then ru
 from the workspace directory:
 
 ```sh
+rustup target add riscv32imac-unknown-none-elf   # once
 west build -p -b ebus_adapter_c6/esp32c6/hpcore ebus/ebus-zephyr/inserter
 ```
 
@@ -25,6 +28,12 @@ west flash
 
 The backup contains the WiFi password, so do not commit it. The console is on the
 USB-C port (`/dev/ttyACM0`).
+
+To turn off the telegrams in the log, set `CONFIG_EBUS_INSERTER_LOG_LEVEL_INF=y`
+in `prj.conf`.
+
+The app also runs in the simulator (`-b native_sim/native/64`) with an overlay
+that sets the alias `ebus-uart` to `&uart1` and enables it.
 
 ## Pins
 
