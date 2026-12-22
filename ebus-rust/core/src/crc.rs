@@ -17,7 +17,8 @@ const CRC: [u8; 256] = [
     0x95, 0x0e, 0x38, 0xa3, 0x54, 0xcf, 0xf9, 0x62, 0x8c, 0x17, 0x21, 0xba, 0x4d, 0xd6, 0xe0, 0x7b,
 ];
 
+/// Adds one byte to a CRC, which starts at 0.
 #[inline]
-pub fn crc(data: &[u8]) -> u8 {
-    data.iter().fold(0, |acc, x| CRC[acc as usize] ^ x)
+pub fn update(crc: u8, byte: u8) -> u8 {
+    CRC[crc as usize] ^ byte
 }

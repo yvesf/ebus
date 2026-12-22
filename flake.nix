@@ -19,6 +19,7 @@
           nativeBuildInputs = [ pkg-config ];
           buildInputs = [ openssl ];
           sourceRoot = "source/ebus-rust";
+          cargoTestFlags = [ "--workspace" ];
         };
     in
     flake-utils.lib.eachDefaultSystem

@@ -1,0 +1,18 @@
+[package]
+name = "ebus-core"
+version = "0.1.0"
+authors = ["Yves Fischer <yvesf+git@xapek.org>"]
+edition = "2018"
+description = "eBUS telegram parser and decoder, no_std and without heap"
+
+[features]
+# Read definitions from XML at runtime. Needs std.
+xml = ["serde", "quick-xml"]
+
+[dependencies]
+serde = { version = "1.0", features = [ "derive" ], optional = true }
+quick-xml = { version = "0.22", features = [ "serialize" ], optional = true }
+
+[build-dependencies]
+serde = { version = "1.0", features = [ "derive" ] }
+quick-xml = { version = "0.22", features = [ "serialize" ] }

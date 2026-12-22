@@ -1,27 +1,68 @@
-use crate::model;
-use std::convert::TryFrom;
-use std::ops::Neg;
+use crate::definitions::{EnumOption, Field, Kind, Source};
+use crate::telegram::Telegram;
+use core::convert::TryFrom;
+use core::fmt;
+use core::ops::Neg;
 
-#[derive(PartialEq, Debug)]
-pub enum Value {
+#[derive(PartialEq, Debug, Clone, Copy)]
+pub enum Value<'a> {
     Bool(bool),
     I8(i8),
     U8(u8),
     U16(u16),
     F32(f32),
-    String(String),
+    /// Name of an enum option
+    Name(&'a str),
+    Text(Text<'a>),
 }
 
-impl Value {
-    pub fn convert(&self) -> String {
+/// Text from the bus. Only letters, digits and some punctuation are shown.
+#[derive(PartialEq, Debug, Clone, Copy)]
+pub struct Text<'a>(&'a [u8]);
+
+impl fmt::Display for Text<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0
+            .iter()
+            .map(|b| *b as char)
+            .filter(|c| c.is_ascii_alphabetic() || (' '..='9').contains(c))
+            .try_for_each(|c| fmt::Write::write_char(f, c))
+    }
+}
+
+impl fmt::Display for Value<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Value::Bool(v) => format!("{}", v),
-            Value::I8(v) => format!("{}", v),
-            Value::U8(v) => format!("{}", v),
-            Value::U16(v) => format!("{}", v),
-            Value::F32(v) => format!("{}", v),
-            Value::String(v) => v.clone(),
+            Value::Bool(v) => write!(f, "{}", v),
+            Value::I8(v) => write!(f, "{}", v),
+            Value::U8(v) => write!(f, "{}", v),
+            Value::U16(v) => write!(f, "{}", v),
+            Value::F32(v) => write!(f, "{}", v),
+            Value::Name(v) => write!(f, "{}", v),
+            Value::Text(v) => write!(f, "{}", v),
         }
+    }
+}
+
+/// Reads a field from a telegram. Returns None for a replacement value
+/// (Ersatzwert), or if the telegram has no answer or is too short.
+pub fn decode<'a>(field: &Field<'a>, telegram: &'a Telegram) -> Option<Value<'a>> {
+    let payload = match field.source {
+        Source::Master => &telegram.payload,
+        Source::Slave => &telegram.answer.as_ref()?.payload,
+    };
+    let data = payload.get(field.offset as usize..)?;
+    match field.kind {
+        Kind::Byte => byte(data),
+        Kind::Data1b => data1b(data),
+        Kind::Data1c => data1c(data),
+        Kind::Data2b => data2b(data),
+        Kind::Data2c => data2c(data),
+        Kind::ByteEnum(options) => byteenum(data, options),
+        Kind::Bcd => bcd(data),
+        Kind::Bit => bit(data),
+        Kind::Word => word(data),
+        Kind::Text(length) => data.get(..length as usize).map(|d| Value::Text(Text(d))),
     }
 }
 
@@ -35,7 +76,7 @@ fn high_nibble(v: u8) -> u8 {
     v >> 4
 }
 
-pub fn bcd(data: &[u8]) -> Option<Value> {
+fn bcd(data: &[u8]) -> Option<Value<'static>> {
     data.get(0).and_then(|value| {
         if *value == 0xff {
             None // Ersatzwert
@@ -45,7 +86,7 @@ pub fn bcd(data: &[u8]) -> Option<Value> {
     })
 }
 
-pub fn word(data: &[u8]) -> Option<Value> {
+fn word(data: &[u8]) -> Option<Value<'static>> {
     data.get(0..2)
         .and_then(|data| <[u8; 2]>::try_from(data).ok())
         .and_then(|[low, high]| {
@@ -57,11 +98,15 @@ pub fn word(data: &[u8]) -> Option<Value> {
         })
 }
 
-pub fn byteenum(data: &[u8], options: &model::ByteEnumList) -> Option<Value> {
-    data.get(0).and_then(|v| options.get(*v)).map(Value::String)
+fn byteenum<'a>(data: &[u8], options: &[EnumOption<'a>]) -> Option<Value<'a>> {
+    let value = data.get(0)?;
+    options
+        .iter()
+        .find(|o| o.value == *value)
+        .map(|o| Value::Name(o.name))
 }
 
-pub fn data2c(data: &[u8]) -> Option<Value> {
+fn data2c(data: &[u8]) -> Option<Value<'static>> {
     data.get(0..2)
         .and_then(|data| <[u8; 2]>::try_from(data).ok())
         .and_then(|[low, high]| {
@@ -82,7 +127,7 @@ pub fn data2c(data: &[u8]) -> Option<Value> {
         })
 }
 
-pub fn data2b(data: &[u8]) -> Option<Value> {
+fn data2b(data: &[u8]) -> Option<Value<'static>> {
     data.get(0..2)
         .and_then(|data| <[u8; 2]>::try_from(data).ok())
         .and_then(|[low, high]| {
@@ -98,11 +143,11 @@ pub fn data2b(data: &[u8]) -> Option<Value> {
         })
 }
 
-pub fn bit(data: &[u8]) -> Option<Value> {
+fn bit(data: &[u8]) -> Option<Value<'static>> {
     data.get(0).map(|v| *v == 1).map(Value::Bool)
 }
 
-pub fn byte(data: &[u8]) -> Option<Value> {
+fn byte(data: &[u8]) -> Option<Value<'static>> {
     data.get(0).and_then(|value| {
         if *value == 0xff {
             None
@@ -112,7 +157,7 @@ pub fn byte(data: &[u8]) -> Option<Value> {
     })
 }
 
-pub fn data1b(data: &[u8]) -> Option<Value> {
+fn data1b(data: &[u8]) -> Option<Value<'static>> {
     data.get(0).and_then(|value| {
         if *value == 0x80 {
             None
@@ -124,7 +169,7 @@ pub fn data1b(data: &[u8]) -> Option<Value> {
     })
 }
 
-pub fn data1c(data: &[u8]) -> Option<Value> {
+fn data1c(data: &[u8]) -> Option<Value<'static>> {
     data.get(0).and_then(|value| {
         if *value == 0xff {
             None
@@ -132,21 +177,6 @@ pub fn data1c(data: &[u8]) -> Option<Value> {
             Some(Value::F32(*value as f32 / 2.0))
         }
     })
-}
-
-pub fn string(data: &[u8], length: usize) -> Option<Value> {
-    data.get(0..length)
-        .map(|data| {
-            data.iter()
-                .map(|p| *p as char)
-                .filter(|p| {
-                    *p >= 'a' && *p <= 'z' || *p >= 'A' && *p <= 'Z' || *p >= ' ' && *p <= '9'
-                })
-                .map(String::from)
-                .collect::<Vec<String>>()
-                .join("")
-        })
-        .map(Value::String)
 }
 
 #[cfg(test)]
@@ -209,5 +239,10 @@ mod tests {
         assert_eq!(Some(Value::U16(256)), word(&[0x00, 0x01]));
         assert_eq!(Some(Value::U16(1)), word(&[0x01, 0x00]));
         assert_eq!(Some(Value::U16(0)), word(&[0x00, 0x00]));
+    }
+
+    #[test]
+    fn test_text() {
+        assert_eq!("AB 1", Text(b"A\0B\xff 1").to_string());
     }
 }
