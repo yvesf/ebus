@@ -5,6 +5,7 @@ So far it only listens: it logs each telegram, raw and decoded, at debug level
 and toggles the red LED.
 
 - `src/main.c`: the app: UART, logging
+- `src/wifi.c`: connects to the stored Wi-Fi network
 - `rust/`: C interface (`src/ebus.h`) to the decoder in
   [ebus-rust/core](../../ebus-rust/core), built by CMake with cargo
 - `boards/ebus/ebus_adapter_c6`: board definition
@@ -49,10 +50,28 @@ alone. `settings list` shows the names of the stored settings, `settings delete`
 removes one. They are not encrypted: anyone with access to the USB port can read
 them.
 
+## Wi-Fi
+
+The adapter speaks IPv6 only and supports WPA3. It gets its address from the
+router advertisements in the network. Store the network in the shell, once:
+
+```
+wifi cred add -s "<SSID>" -p "<passphrase>" -k 5
+wifi cred auto_connect
+```
+
+`-k 5` allows WPA3 only, `-k 1` is for WPA2. The log then shows `connected` and
+the addresses. After a restart the adapter connects by itself.
+
+- `wifi scan` lists the networks in range, `wifi status` shows the connection
+- only one network can be stored: to change it, first run
+  `wifi cred delete "<SSID>"`
+- `wifi cred list` shows the passphrase in plain text
+
 ## Simulator
 
 The app also runs in the simulator (`-b native_sim/native/64`) with an overlay
-that sets the alias `ebus-uart` to `&uart1` and enables it.
+that sets the alias `ebus-uart` to `&uart1` and enables it. It has no Wi-Fi.
 
 ## Pins
 

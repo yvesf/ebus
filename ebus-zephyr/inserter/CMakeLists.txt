@@ -9,6 +9,7 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(ebus_inserter)
 
 target_sources(app PRIVATE src/main.c)
+target_sources_ifdef(CONFIG_WIFI app PRIVATE src/wifi.c)
 
 # The eBUS decoder, a static library written in Rust
 
