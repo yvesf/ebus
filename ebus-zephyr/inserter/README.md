@@ -51,6 +51,11 @@ level, and the wrong one could block the bus.
 
 ## Troubleshooting
 
+Many `discarded` telegrams: the receive signal can carry short spikes at twice
+the mains frequency, probably from a power supply. `board.c` turns on the UART's
+glitch filter against them, which lowered the share of discarded telegrams on one
+setup from 47 % to about 6 %. If it is still high, try another USB power supply.
+
 `no SYN received` with the bus connected, right after replacing the original
 firmware: unplug the adapter and plug it in again. The original firmware can leave
 a UART clock divider set (`PCR_UART1_SCLK_DIV_A/B`) that survives the reset after
