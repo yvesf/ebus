@@ -13,6 +13,7 @@
 #include <zephyr/settings/settings.h>
 
 #include "ebus.h"
+#include "wifi.h"
 
 LOG_MODULE_REGISTER(ebus_inserter, CONFIG_EBUS_INSERTER_LOG_LEVEL);
 
@@ -99,6 +100,17 @@ int main(void)
 		return ret;
 	}
 
+	/* listening works without settings, so carry on after an error */
+	ret = settings_subsys_init();
+	if (ret < 0) {
+		LOG_ERR("settings not available: %d", ret);
+	}
+
+	/* can block longer than rx_queue lasts, so before the UART is started */
+	if (IS_ENABLED(CONFIG_WIFI)) {
+		wifi_start();
+	}
+
 	ret = uart_irq_callback_user_data_set(ebus_uart, ebus_uart_isr, NULL);
 	if (ret < 0) {
 		LOG_ERR("UART setup failed: %d", ret);
@@ -107,12 +119,6 @@ int main(void)
 	uart_irq_rx_enable(ebus_uart);
 
 	LOG_INF("listening on %s", ebus_uart->name);
-
-	/* listening works without settings, so carry on after an error */
-	ret = settings_subsys_init();
-	if (ret < 0) {
-		LOG_ERR("settings not available: %d", ret);
-	}
 
 	while (true) {
 		const uint8_t *data;

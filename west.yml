@@ -13,6 +13,7 @@ manifest:
       import:
         name-allowlist:
           - hal_espressif
+          - hostap
           - mbedtls
           - mcuboot
           - mcumgr
