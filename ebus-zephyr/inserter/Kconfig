@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "eBUS inserter"
+
+module = EBUS_INSERTER
+module-str = ebus_inserter
+source "subsys/logging/Kconfig.template.log_config"
+
+source "Kconfig.zephyr"

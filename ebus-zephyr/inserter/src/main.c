@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
  *
- * Listens on the eBUS and logs every telegram seen between two SYN bytes.
+ * Listens on the eBUS and logs the decoded telegrams.
  */
 
 #include <zephyr/device.h>
@@ -9,13 +9,14 @@
 #include <zephyr/drivers/uart.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/logging/log_ctrl.h>
 
-LOG_MODULE_REGISTER(ebus_inserter, LOG_LEVEL_INF);
+#include "ebus.h"
 
-#define EBUS_SYN 0xaa
+LOG_MODULE_REGISTER(ebus_inserter, CONFIG_EBUS_INSERTER_LOG_LEVEL);
 
-/* Raw bytes including escape sequences, CRCs, ACKs and the slave's answer. */
-#define TELEGRAM_MAX 128
+/* The longest line in the recorded dumps has 244 characters. */
+#define TEXT_MAX 512
 
 /* An idle bus carries a SYN roughly every 40 ms. */
 #define SYN_TIMEOUT K_SECONDS(5)
@@ -47,20 +48,42 @@ static void ebus_uart_isr(const struct device *dev, void *user_data)
 	}
 }
 
+/* called by the Rust code */
+FUNC_NORETURN void ebus_panic(uint32_t line)
+{
+	LOG_PANIC();
+	LOG_ERR("Rust panic in line %u", line);
+	k_panic();
+	CODE_UNREACHABLE;
+}
+
 static void handle_telegram(const uint8_t *data, size_t len)
 {
-	gpio_pin_toggle_dt(&led);
-	LOG_HEXDUMP_INF(data, len, "telegram");
+	static char text[TEXT_MAX];
 
-	/* TODO: unescape, check the CRC, decode and send to the database */
+	/* single bytes are failed arbitrations */
+	if (len < 2) {
+		return;
+	}
+
+	gpio_pin_toggle_dt(&led);
+	LOG_HEXDUMP_DBG(data, len, "telegram");
+
+	switch (ebus_decode(data, len, text, sizeof(text))) {
+	case EBUS_DECODED:
+		LOG_DBG("%s", text);
+		break;
+	case EBUS_UNKNOWN:
+		LOG_DBG("no definition: %s", text);
+		break;
+	default:
+		LOG_WRN("discarded: %s", text);
+		break;
+	}
 }
 
 int main(void)
 {
-	uint8_t telegram[TELEGRAM_MAX];
-	size_t len = 0;
-	bool synced = false;
-	bool overflow = false;
 	int64_t last_syn = k_uptime_get();
 	int ret;
 
@@ -85,6 +108,8 @@ int main(void)
 	LOG_INF("listening on %s", ebus_uart->name);
 
 	while (true) {
+		const uint8_t *data;
+		size_t len;
 		uint8_t byte;
 		atomic_val_t dropped;
 
@@ -93,13 +118,11 @@ int main(void)
 		dropped = atomic_clear(&rx_dropped);
 		if (dropped > 0) {
 			LOG_WRN("dropped %ld bytes", (long)dropped);
-			synced = false;
 		}
 
 		if (k_uptime_get() - last_syn >= k_ticks_to_ms_floor64(SYN_TIMEOUT.ticks)) {
 			LOG_WRN("no SYN received, is the eBUS connected?");
 			last_syn = k_uptime_get();
-			synced = false;
 		}
 
 		if (ret != 0) {
@@ -107,21 +130,18 @@ int main(void)
 		}
 
 		if (byte == EBUS_SYN) {
-			if (overflow) {
-				LOG_WRN("telegram too long, discarded");
-			} else if (synced && len > 0) {
-				handle_telegram(telegram, len);
-			}
 			last_syn = k_uptime_get();
-			synced = true;
-			overflow = false;
-			len = 0;
-		} else if (!synced) {
-			/* started in the middle of a telegram */
-		} else if (len < sizeof(telegram)) {
-			telegram[len++] = byte;
-		} else {
-			overflow = true;
+		}
+
+		switch (ebus_push(byte, &data, &len)) {
+		case EBUS_FRAME:
+			handle_telegram(data, len);
+			break;
+		case EBUS_OVERFLOW:
+			LOG_WRN("telegram too long, discarded");
+			break;
+		default:
+			break;
 		}
 	}
 

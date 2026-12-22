@@ -1,0 +1,20 @@
+[package]
+name = "ebus-ffi"
+version = "0.1.0"
+edition = "2021"
+description = "C interface to ebus-core for the Zephyr app"
+
+[lib]
+crate-type = [ "staticlib" ]
+
+[dependencies]
+ebus-core = { path = "../../../ebus-rust/core" }
+
+# Not part of the ebus-rust workspace: other target, own profile
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
