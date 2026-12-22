@@ -6,6 +6,8 @@ and toggles the red LED.
 
 - `src/main.c`: the app: UART, logging
 - `src/wifi.c`: connects to the stored Wi-Fi network
+- `src/ssh.c`: the shell over SSH
+- `src/commands.c`: the `ebus` shell commands
 - `rust/`: C interface (`src/ebus.h`) to the decoder in
   [ebus-rust/core](../../ebus-rust/core), built by CMake with cargo
 - `boards/ebus/ebus_adapter_c6`: board definition
@@ -28,6 +30,13 @@ west flash
 ```
 
 The backup contains the WiFi password, so do not commit it.
+
+If the adapter stays silent after flashing, it is still in the bootloader. Reset
+it once more:
+
+```sh
+esptool --chip esp32c6 run
+```
 
 ## Shell and settings
 
@@ -68,10 +77,57 @@ the addresses. After a restart the adapter connects by itself.
   `wifi cred delete "<SSID>"`
 - `wifi cred list` shows the passphrase in plain text
 
+## SSH
+
+The shell is also available over SSH, with a key only. Without a stored key the
+SSH server stays off. The key has to be RSA, Zephyr supports no other type:
+
+```sh
+ssh-keygen -t rsa -b 3072 -f ~/.ssh/id_ebus
+ssh-keygen -e -f ~/.ssh/id_ebus.pub -m PKCS8
+```
+
+The second command prints the public key in the format that the adapter reads.
+Store it in the USB shell:
+
+1. `log disable ebus_inserter`, so that the telegrams do not get in the way
+2. `net ssh_key pub import 1`, then paste the key, including the `BEGIN` and
+   `END` lines, and press Ctrl+C
+3. `net ssh_key save 1 pub authorized`
+4. `kernel reboot cold`
+
+On the first start the adapter generates its own host key. This took between 1
+and more than 8 minutes, the log shows `SSH server started` when it is done.
+Later starts use the stored key.
+
+```sh
+ssh -i ~/.ssh/id_ebus ebus@<address>
+```
+
+Any user name works. The login takes 2 to 4 seconds. To check the fingerprint that
+`ssh` shows on the first login, run `net ssh_key pub export 0` in the USB shell
+and pass the output to `ssh-keygen -l`:
+
+```sh
+ssh-keygen -i -m PKCS8 -f exported.pem | ssh-keygen -l -f -
+```
+
+An SSH session starts without the log. `ebus log on` shows it, `ebus log off`
+hides it again.
+
+- To replace the authorized key, repeat the steps above. To turn SSH off, run
+  `settings delete ssh/keys/authorized` and restart.
+- Two connections are possible at the same time. One that does not log in is
+  closed after about 30 seconds.
+- Zephyr's SSH server is experimental. Do not make it reachable from the
+  internet: the adapter can have a public IPv6 address, so check that the router
+  blocks incoming connections.
+
 ## Simulator
 
 The app also runs in the simulator (`-b native_sim/native/64`) with an overlay
-that sets the alias `ebus-uart` to `&uart1` and enables it. It has no Wi-Fi.
+that sets the alias `ebus-uart` to `&uart1` and enables it. It has no Wi-Fi
+and no SSH.
 
 ## Pins
 

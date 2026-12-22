@@ -8,8 +8,10 @@ list(APPEND BOARD_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(ebus_inserter)
 
-target_sources(app PRIVATE src/main.c)
+target_sources(app PRIVATE src/main.c src/commands.c)
 target_sources_ifdef(CONFIG_WIFI app PRIVATE src/wifi.c)
+target_sources_ifdef(CONFIG_SSH_SERVER app PRIVATE src/ssh.c)
+target_include_directories(app PRIVATE ${ZEPHYR_BASE}/subsys/net/lib/ssh)
 
 # The eBUS decoder, a static library written in Rust
 
