@@ -1,0 +1,6 @@
+board:
+  name: ebus_adapter_c6
+  full_name: eBUS Adapter Shield C6
+  vendor: others
+  socs:
+  - name: esp32c6

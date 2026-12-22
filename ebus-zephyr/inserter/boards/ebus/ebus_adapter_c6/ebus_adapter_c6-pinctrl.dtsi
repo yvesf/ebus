@@ -1,0 +1,25 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/pinctrl/esp32c6-pinctrl.h>
+
+&pinctrl {
+	/*
+	 * Receive only. eBUS TX is GPIO15, but the idle level the transmitter
+	 * expects is not documented. The wrong level could hold the bus low and
+	 * block all communication, so check it on the hardware before adding
+	 * UART1_TX_GPIO15 (and "tx-invert" on &uart1 if needed).
+	 */
+	uart1_ebus: uart1_ebus {
+		group1 {
+			pinmux = <UART1_RX_GPIO14>;
+		};
+	};
+
+	rmt_ws2812: rmt_ws2812 {
+		group1 {
+			pinmux = <RMT_OUT0_GPIO23>;
+		};
+	};
+};

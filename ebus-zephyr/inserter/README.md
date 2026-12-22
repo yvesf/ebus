@@ -1,0 +1,48 @@
+# eBUS inserter for Zephyr
+
+Zephyr app for the [eBUS Adapter Shield C6](https://adapter.ebusd.eu/v5-c6/).
+So far it only listens: it logs the raw bytes between two SYN bytes and toggles
+the red LED for each telegram.
+
+- `src/main.c`: the app
+- `boards/ebus/ebus_adapter_c6`: board definition
+
+## Build and flash
+
+Set up the workspace as described in the [main README](../../README.md), then run
+from the workspace directory:
+
+```sh
+west build -p -b ebus_adapter_c6/esp32c6/hpcore ebus/ebus-zephyr/inserter
+```
+
+Flashing replaces the firmware that came with the adapter. Save it first:
+
+```sh
+esptool --chip esp32c6 read-flash 0 ALL ebus-adapter-backup.bin
+west flash
+```
+
+The backup contains the WiFi password, so do not commit it. The console is on the
+USB-C port (`/dev/ttyACM0`).
+
+## Pins
+
+| GPIO  | Function            | Devicetree               |
+|-------|---------------------|--------------------------|
+| 14    | eBUS RX, 2400 8N1, inverted | `uart1`, alias `ebus-uart` |
+| 15    | eBUS TX             | not configured           |
+| 16    | red LED, active low | alias `led0`             |
+| 23    | RGB LED             | alias `led-strip`        |
+| 9     | button              | alias `sw0`              |
+| 12/13 | USB                 | `usb_serial`, console    |
+
+eBUS TX is left out on purpose. The adapter documentation does not give the idle
+level, and the wrong one could block the bus.
+
+## Troubleshooting
+
+`no SYN received` with the bus connected, right after replacing the original
+firmware: unplug the adapter and plug it in again. The original firmware can leave
+a UART clock divider set (`PCR_UART1_SCLK_DIV_A/B`) that survives the reset after
+flashing and makes the baud rate about 7 % too slow.

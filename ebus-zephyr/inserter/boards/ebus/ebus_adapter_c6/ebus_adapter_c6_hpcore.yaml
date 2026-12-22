@@ -1,0 +1,11 @@
+identifier: ebus_adapter_c6/esp32c6/hpcore
+name: eBUS Adapter Shield C6 HP Core
+vendor: others
+type: mcu
+arch: riscv
+toolchain:
+  - zephyr
+supported:
+  - gpio
+  - uart
+  - watchdog
