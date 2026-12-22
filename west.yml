@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# simplified manifest file
+
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.5-branch
+      import:
+        name-allowlist:
+          - hal_espressif
+          - mbedtls
+          - mcuboot
+          - mcumgr
+          - segger
+          - tf-psa-crypto
+          - tinycbor
+          - zcbor
+  self:
+    path: ebus
