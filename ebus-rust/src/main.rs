@@ -1,16 +1,12 @@
 extern crate bytes;
 extern crate env_logger;
 extern crate log;
-extern crate nom;
-extern crate quick_xml;
-extern crate serde;
 extern crate structopt;
 
-mod layer2;
-mod layer7;
-mod model;
-
 use bytes::{BufMut, BytesMut};
+use ebus_core::decode::{decode, Value};
+use ebus_core::definitions::{Definitions, Packet};
+use ebus_core::{xml, Framer, Line, Telegram, DEFINITIONS};
 use std::fs::File;
 use std::io;
 use std::io::Read;
@@ -28,8 +24,6 @@ struct Opts {
         help = "if not set internal copy will be used"
     )]
     config: String,
-    #[structopt(skip)]
-    ebus_xml: Vec<u8>,
     #[structopt(short, long, help = "Use the adapter.ebusd.eu enhanced protocol")]
     enhanced: bool,
     #[structopt(subcommand)]
@@ -51,7 +45,7 @@ impl Command {
             Command::Dump(..) => dump(opts),
             Command::DumpL2(..) => dump_l2(opts),
             Command::ParseL2(..) => parse_l2(opts, &|p| println!("{:?}", p)),
-            Command::ParseL7(..) => parse_l7(opts, &|_, _, _, _| ()),
+            Command::ParseL7(..) => parse_l7(opts, &|_, _, _| ()),
             Command::Influxdb(cfg) => influxdb(opts, cfg),
         }
     }
@@ -86,29 +80,39 @@ struct Influxdb {
 
 fn main() {
     env_logger::init();
-    let mut opts: Opts = Opts::from_args();
+    let opts: Opts = Opts::from_args();
 
     log::info!("Enhanced protocol is status: {}", opts.enhanced);
-
-    if opts.config.is_empty() {
-        opts.ebus_xml = Vec::from(*include_bytes!("../../ebus-xml/ebus.xml"));
-    } else {
-        let path = Path::new(&opts.config);
-        let mut file = File::open(&path)
-            .map_err(|e| format!("could not open file: {}", e))
-            .unwrap();
-        let mut xml = String::new();
-        file.read_to_string(&mut xml)
-            .map_err(|e| format!("could not read: {}", e))
-            .unwrap();
-        opts.ebus_xml = Vec::from(xml.as_bytes());
-    }
 
     opts.subcmd.run(&opts);
 }
 
+fn read_xml(path: &str) -> xml::Ebus {
+    let path = Path::new(path);
+    let mut file = File::open(&path)
+        .map_err(|e| format!("could not open file: {}", e))
+        .unwrap();
+    let mut data = Vec::new();
+    file.read_to_end(&mut data)
+        .map_err(|e| format!("could not read: {}", e))
+        .unwrap();
+    xml::read_config(&data).unwrap()
+}
+
+fn definitions(opts: &Opts) -> Definitions<'static> {
+    if opts.config.is_empty() {
+        DEFINITIONS
+    } else {
+        read_xml(&opts.config).into_definitions()
+    }
+}
+
 fn dump(opts: &Opts) {
-    let conf = model::read_config(&opts.ebus_xml).unwrap();
+    let conf = if opts.config.is_empty() {
+        xml::read_config(include_bytes!("../../ebus-xml/ebus.xml")).unwrap()
+    } else {
+        read_xml(&opts.config)
+    };
     for dev in conf.devices.devices {
         println!("device: address={} name={}", dev.address, dev.name);
         for d in dev.descriptions {
@@ -123,24 +127,24 @@ fn dump(opts: &Opts) {
         for d in p.descriptions {
             println!("        {}: {}", d.lang, d.text);
         }
-        for f in p.fields.fields.unwrap() {
+        for f in p.fields.fields.unwrap_or_default() {
             match f {
-                model::PacketField::Byte { offset, name, .. } => {
+                xml::PacketField::Byte { offset, name, .. } => {
                     println!("        [{:02}] Byte: {}", offset, name);
                 }
-                model::PacketField::Data1b { offset, name, .. } => {
+                xml::PacketField::Data1b { offset, name, .. } => {
                     println!("        [{:02}] Data1b: {}", offset, name)
                 }
-                model::PacketField::Data1c { offset, name, .. } => {
+                xml::PacketField::Data1c { offset, name, .. } => {
                     println!("        [{:02}] Data1c: {}", offset, name)
                 }
-                model::PacketField::Data2b { offset, name, .. } => {
+                xml::PacketField::Data2b { offset, name, .. } => {
                     println!("        [{:02}] Data2b: {}", offset, name)
                 }
-                model::PacketField::Data2c { offset, name, .. } => {
+                xml::PacketField::Data2c { offset, name, .. } => {
                     println!("        [{:02}] Data1c: {}", offset, name)
                 }
-                model::PacketField::ByteEnum {
+                xml::PacketField::ByteEnum {
                     offset,
                     name,
                     options,
@@ -151,16 +155,16 @@ fn dump(opts: &Opts) {
                         println!("             [{:02}] {}", o.value, o.name);
                     }
                 }
-                model::PacketField::Bcd { offset, name, .. } => {
+                xml::PacketField::Bcd { offset, name, .. } => {
                     println!("        [{:02}] Bcd: {}", offset, name)
                 }
-                model::PacketField::Bit { offset, name, .. } => {
+                xml::PacketField::Bit { offset, name, .. } => {
                     println!("        [{:02}] Bit: {}", offset, name)
                 }
-                model::PacketField::Word { offset, name, .. } => {
+                xml::PacketField::Word { offset, name, .. } => {
                     println!("        [{:02}] Word: {}", offset, name)
                 }
-                model::PacketField::String {
+                xml::PacketField::String {
                     offset,
                     name,
                     length,
@@ -219,10 +223,16 @@ fn dump_l2(opts: &Opts) {
     }
 }
 
-fn parse_l2(opts: &Opts, cb: &dyn Fn(layer2::Packet)) {
-    let mut buf = BytesMut::with_capacity(1024);
+fn hex(data: &[u8]) -> String {
+    data.iter()
+        .map(|v| format!("0x{:02x}", v))
+        .collect::<Vec<String>>()
+        .join(", ")
+}
+
+fn parse_l2(opts: &Opts, cb: &dyn Fn(Telegram)) {
+    let mut framer = Framer::new();
     let mut other: u8 = 0;
-    let mut sync = false;
     for b in io::stdin().bytes() {
         let mut b = b.unwrap();
         if opts.enhanced && b >= 0x80 {
@@ -241,129 +251,60 @@ fn parse_l2(opts: &Opts, cb: &dyn Fn(layer2::Packet)) {
                 other = 0;
             }
         }
-        if !sync {
-            if b == 0xaa {
-                sync = true;
-            }
-            continue;
-        }
-        if b == 0xaa {
-            if buf.len() > 1 {
-                buf.put_u8(0xaa);
-                let l2p = layer2::parse(&buf);
-                match l2p.ok() {
-                    Some(p) => {
-                        if p.calc_crc() == p.crc {
-                            log::debug!(
-                                "{:#02x?} from {:#02x?}",
-                                p,
-                                buf.iter()
-                                    .map(|v| format!("0x{:02x}", v))
-                                    .collect::<Vec<String>>()
-                                    .join(", ")
-                            );
-                        } else {
-                            log::info!(
-                                "CRC-Fail: [{}] should be crc={:#02x}",
-                                buf.iter()
-                                    .map(|v| format!("0x{:02x}", v))
-                                    .collect::<Vec<String>>()
-                                    .join(", "),
-                                p.calc_crc()
-                            );
-                        }
-                        cb(p);
-                    }
-                    None => {
-                        if buf.len() > 2 {
-                            log::info!(
-                                "Discard:  [{}]",
-                                buf.iter()
-                                    .map(|v| format!("0x{:02x}", v))
-                                    .collect::<Vec<String>>()
-                                    .join(", ")
-                            );
-                        }
-                    }
+        match framer.push(b) {
+            None => (),
+            Some(Err(_)) => log::info!("Discard:  telegram too long"),
+            Some(Ok(data)) => match ebus_core::parse(data) {
+                Ok(telegram) => {
+                    log::debug!("{:?} from {}", telegram, hex(data));
+                    cb(telegram);
                 }
-                buf.clear();
-            }
-            continue;
+                // single bytes are failed arbitrations
+                Err(_) if data.len() < 2 => (),
+                Err(err) => log::info!("Discard:  {:x?} [{}]", err, hex(data)),
+            },
         }
-        buf.put_u8(b);
     }
 }
 
-fn parse_l7(opts: &Opts, cb: &dyn Fn(String, String, String, &Vec<layer7::DecodedField>)) {
-    let conf = model::read_config(&opts.ebus_xml).unwrap();
-
-    parse_l2(opts, &|p| {
-        let pack = conf.packets.get(p.primary, p.secondary);
-        if pack.is_none() {
-            log::info!("No definition: {:?}", p);
-            return;
-        }
-        let pack = pack.unwrap();
-        let values = pack
-            .fields
-            .fields
-            .as_ref()
-            .map(|fields| layer7::decode_fields(&p, fields));
-
-        let source = conf
-            .devices
-            .devices
-            .iter()
-            .find(|d| d.address == p.source)
-            .map(|d| d.name.clone())
-            .unwrap_or_else(|| format!("{:#02x}", p.source));
-        let destination = conf
-            .devices
-            .devices
-            .iter()
-            .find(|d| d.address == p.destination)
-            .map(|d| d.name.clone())
-            .unwrap_or_else(|| format!("{:#02x}", p.destination));
-
-        log::info!(
-            "{} -> {}: {} {}",
-            source,
-            destination,
-            pack.name,
-            values
-                .as_ref()
-                .unwrap_or(&Vec::new())
-                .iter()
-                .map(|field| format!(
-                    "{}={}",
-                    field.name.clone(),
-                    field
-                        .v
-                        .as_ref()
-                        .map(|v2| v2.convert())
-                        .unwrap_or_else(|| String::from("<>"))
-                ))
-                .collect::<Vec<String>>()
-                .join(", ")
-        );
-        if let Some(values) = values {
-            cb(source, destination, pack.name.clone(), &values);
-        }
-    })
+fn device_name(defs: &Definitions, address: u8) -> String {
+    defs.device_name(address)
+        .map(String::from)
+        .unwrap_or_else(|| format!("{:#02x}", address))
 }
 
-impl From<&layer7::types::Value> for rinfluxdb::line_protocol::FieldValue {
-    fn from(v: &layer7::types::Value) -> Self {
-        match v {
-            layer7::types::Value::Bool(v) => rinfluxdb::line_protocol::FieldValue::from(*v),
-            layer7::types::Value::I8(v) => rinfluxdb::line_protocol::FieldValue::from(*v as i64),
-            layer7::types::Value::U8(v) => rinfluxdb::line_protocol::FieldValue::from(*v as u64),
-            layer7::types::Value::U16(v) => rinfluxdb::line_protocol::FieldValue::from(*v as u64),
-            layer7::types::Value::F32(v) => rinfluxdb::line_protocol::FieldValue::from(*v as f64),
-            layer7::types::Value::String(v) => {
-                rinfluxdb::line_protocol::FieldValue::from(v.clone())
+fn parse_l7(opts: &Opts, cb: &dyn Fn(&Definitions, &Packet, &Telegram)) {
+    let defs = definitions(opts);
+
+    parse_l2(
+        opts,
+        &|telegram| match defs.packet(telegram.primary, telegram.secondary) {
+            None => log::info!("No definition: {:?}", telegram),
+            Some(packet) => {
+                log::info!(
+                    "{}",
+                    Line {
+                        definitions: &defs,
+                        packet,
+                        telegram: &telegram,
+                    }
+                );
+                cb(&defs, packet, &telegram);
             }
-        }
+        },
+    )
+}
+
+fn field_value(value: Value) -> rinfluxdb::line_protocol::FieldValue {
+    use rinfluxdb::line_protocol::FieldValue;
+    match value {
+        Value::Bool(v) => FieldValue::from(v),
+        Value::I8(v) => FieldValue::from(v as i64),
+        Value::U8(v) => FieldValue::from(v as u64),
+        Value::U16(v) => FieldValue::from(v as u64),
+        Value::F32(v) => FieldValue::from(v as f64),
+        Value::Name(v) => FieldValue::from(v.to_string()),
+        Value::Text(v) => FieldValue::from(v.to_string()),
     }
 }
 
@@ -376,17 +317,21 @@ fn influxdb(opts: &Opts, cfg: &Influxdb) {
     let url = Url::parse(&cfg.url).unwrap();
     let client = Client::new(url, Some(("", ""))).unwrap();
 
-    parse_l7(opts, &|source, destination, name, values| {
-        let lines = values
+    parse_l7(opts, &|defs, packet, telegram| {
+        let source = device_name(defs, telegram.source);
+        let destination = device_name(defs, telegram.destination);
+        let lines = packet
+            .fields
             .iter()
-            .filter(|df| df.v.is_some()) // filter ersatzwert values
-            .map(|df| {
+            // filter ersatzwert values
+            .filter_map(|field| decode(field, telegram).map(|value| (field, value)))
+            .map(|(field, value)| {
                 let l = LineBuilder::new(cfg.measurement.clone())
                     .insert_tag("source", source.clone())
                     .insert_tag("destination", destination.clone())
                     .insert_field(
-                        format!("{}.{}", name.clone(), df.name.clone()),
-                        df.v.as_ref().unwrap(),
+                        format!("{}.{}", packet.name, field.name),
+                        field_value(value),
                     )
                     .build();
                 log::debug!("{:?}", l);
