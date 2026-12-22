@@ -89,10 +89,12 @@ level, and the wrong one could block the bus.
 
 ## Troubleshooting
 
-Many `discarded` telegrams: the receive signal can carry short spikes at twice
-the mains frequency, probably from a power supply. `board.c` turns on the UART's
-glitch filter against them, which lowered the share of discarded telegrams on one
-setup from 47 % to about 6 %. If it is still high, try another USB power supply.
+Many `discarded` telegrams: check what powers the adapter. On the USB port of a
+computer that was also connected to the bus through a second eBUS adapter, 6 to
+20 % of the telegrams were discarded. On a laptop with no other connection to the
+bus it was none out of 405. The cause is short spikes on the receive signal, from
+a ground loop or a noisy power supply. `board.c` turns on the UART's glitch
+filter, which removes most of them but not all.
 
 `no SYN received` with the bus connected, right after replacing the original
 firmware: unplug the adapter and plug it in again. The original firmware can leave
