@@ -13,6 +13,7 @@
 #include <zephyr/settings/settings.h>
 
 #include "ebus.h"
+#include "ssh.h"
 #include "wifi.h"
 
 LOG_MODULE_REGISTER(ebus_inserter, CONFIG_EBUS_INSERTER_LOG_LEVEL);
@@ -109,6 +110,9 @@ int main(void)
 	/* can block longer than rx_queue lasts, so before the UART is started */
 	if (IS_ENABLED(CONFIG_WIFI)) {
 		wifi_start();
+	}
+	if (IS_ENABLED(CONFIG_SSH_SERVER)) {
+		ssh_start();
 	}
 
 	ret = uart_irq_callback_user_data_set(ebus_uart, ebus_uart_isr, NULL);
