@@ -10,6 +10,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_ctrl.h>
+#include <zephyr/settings/settings.h>
 
 #include "ebus.h"
 
@@ -106,6 +107,12 @@ int main(void)
 	uart_irq_rx_enable(ebus_uart);
 
 	LOG_INF("listening on %s", ebus_uart->name);
+
+	/* listening works without settings, so carry on after an error */
+	ret = settings_subsys_init();
+	if (ret < 0) {
+		LOG_ERR("settings not available: %d", ret);
+	}
 
 	while (true) {
 		const uint8_t *data;

@@ -26,11 +26,30 @@ esptool --chip esp32c6 read-flash 0 ALL ebus-adapter-backup.bin
 west flash
 ```
 
-The backup contains the WiFi password, so do not commit it. The console is on the
-USB-C port (`/dev/ttyACM0`).
+The backup contains the WiFi password, so do not commit it.
 
-To turn off the telegrams in the log, set `CONFIG_EBUS_INSERTER_LOG_LEVEL_INF=y`
-in `prj.conf`.
+## Shell and settings
+
+The log and a shell share the USB-C port:
+
+```sh
+screen /dev/ttyACM0
+```
+
+The telegrams get in the way while typing. This turns them off until the next
+restart, and on again:
+
+```
+log disable ebus_inserter
+log enable dbg ebus_inserter
+```
+
+Settings are stored with ZMS in the `storage` partition, which `west flash` leaves
+alone. `settings list` shows the names of the stored settings, `settings delete`
+removes one. They are not encrypted: anyone with access to the USB port can read
+them.
+
+## Simulator
 
 The app also runs in the simulator (`-b native_sim/native/64`) with an overlay
 that sets the alias `ebus-uart` to `&uart1` and enables it.
