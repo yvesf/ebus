@@ -74,7 +74,8 @@ the addresses. After a restart the adapter connects by itself.
 
 - `wifi scan` lists the networks in range, `wifi status` shows the connection
 - only one network can be stored: to change it, first run
-  `wifi cred delete "<SSID>"`
+  `wifi cred delete "<SSID>"` and `wifi disconnect` in the USB shell and wait for
+  `disconnected` in the log
 - `wifi cred list` shows the passphrase in plain text
 
 ## SSH
@@ -115,8 +116,10 @@ ssh-keygen -i -m PKCS8 -f exported.pem | ssh-keygen -l -f -
 An SSH session starts without the log. `ebus log on` shows it, `ebus log off`
 hides it again.
 
-- To replace the authorized key, repeat the steps above. To turn SSH off, run
-  `settings delete ssh/keys/authorized` and restart.
+- To replace the authorized key, first run `net ssh_key free 1`, then repeat
+  the steps above. If something goes wrong before step 3, a restart brings back the old
+  key.
+- To turn SSH off, run `settings delete ssh/keys/authorized` and restart.
 - Two connections are possible at the same time. One that does not log in is
   closed after about 30 seconds.
 - Zephyr's SSH server is experimental. Do not make it reachable from the
