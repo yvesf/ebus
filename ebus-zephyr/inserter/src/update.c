@@ -354,26 +354,7 @@ static void update_thread_main(void *p1, void *p2, void *p3)
 /* below the priority of the SSH server */
 K_THREAD_DEFINE(ebus_update, 4096, update_thread_main, NULL, NULL, NULL, 8, 0, 0);
 
-static void on_confirm_timeout(struct k_work *work)
-{
-	ARG_UNUSED(work);
-
-	if (!boot_is_img_confirmed()) {
-		LOG_ERR("firmware not confirmed, going back to the previous one");
-		k_sleep(K_SECONDS(1));
-		sys_reboot(SYS_REBOOT_COLD);
-	}
-}
-
-static K_WORK_DELAYABLE_DEFINE(confirm_timeout, on_confirm_timeout);
-
 void update_start(void)
 {
-	if (!boot_is_img_confirmed()) {
-		LOG_WRN("new firmware: run \"mcuboot confirm\" within %d s to keep it",
-			CONFIG_EBUS_INSERTER_CONFIRM_TIMEOUT);
-		k_work_schedule(&confirm_timeout, K_SECONDS(CONFIG_EBUS_INSERTER_CONFIRM_TIMEOUT));
-	}
-
 	shell_sshd_set_exec_callback(on_command, NULL);
 }

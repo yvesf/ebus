@@ -6,20 +6,24 @@ module = EBUS_INSERTER
 module-str = ebus_inserter
 source "subsys/logging/Kconfig.template.log_config"
 
-config EBUS_INSERTER_UPDATE
-	bool "Firmware update over SSH"
-	default y
-	depends on SSH_SERVER
+config EBUS_INSERTER_TRIAL
+	def_bool y
 	depends on BOOTLOADER_MCUBOOT
 	select STREAM_FLASH
 	select IMG_MANAGER
-	select IMG_ERASE_PROGRESSIVELY
 	select REBOOT
 	imply MCUBOOT_SHELL
 
 config EBUS_INSERTER_CONFIRM_TIMEOUT
 	int "Seconds until unconfirmed firmware is replaced with the previous one"
 	default 600
-	depends on EBUS_INSERTER_UPDATE
+	depends on EBUS_INSERTER_TRIAL
+
+config EBUS_INSERTER_UPDATE
+	bool "Firmware update over SSH"
+	default y
+	depends on SSH_SERVER
+	depends on EBUS_INSERTER_TRIAL
+	select IMG_ERASE_PROGRESSIVELY
 
 source "Kconfig.zephyr"
