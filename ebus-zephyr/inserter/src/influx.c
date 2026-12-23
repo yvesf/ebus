@@ -302,38 +302,39 @@ static int connect_server(void)
 		.ai_socktype = NET_SOCK_STREAM,
 	};
 	const struct zsock_timeval timeout = {.tv_sec = ANSWER_TIMEOUT_MS / MSEC_PER_SEC};
-	struct zsock_addrinfo *address;
-	int sock;
-	int ret;
+	struct zsock_addrinfo *addresses;
+	int sock = -1;
+	int error = 0;
 
-	ret = zsock_getaddrinfo(server.host, server.port, &hints, &address);
-	if (ret != 0) {
+	if (zsock_getaddrinfo(server.host, server.port, &hints, &addresses) != 0) {
 		set_state(STATE_NO_ADDRESS, 0);
 		return -1;
 	}
 
-	sock = zsock_socket(address->ai_family, address->ai_socktype, address->ai_protocol);
-	if (sock < 0) {
-		ret = -errno;
-		zsock_freeaddrinfo(address);
-		set_state(STATE_NO_CONNECTION, ret);
-		return -1;
-	}
+	for (const struct zsock_addrinfo *address = addresses; address != NULL;
+	     address = address->ai_next) {
+		sock = zsock_socket(address->ai_family, address->ai_socktype, address->ai_protocol);
+		if (sock < 0) {
+			error = -errno;
+			break;
+		}
 
-	/* otherwise sending could wait forever */
-	(void)zsock_setsockopt(sock, ZSOCK_SOL_SOCKET, ZSOCK_SO_SNDTIMEO, &timeout,
-			       sizeof(timeout));
+		/* otherwise sending could wait forever */
+		(void)zsock_setsockopt(sock, ZSOCK_SOL_SOCKET, ZSOCK_SO_SNDTIMEO, &timeout,
+				       sizeof(timeout));
 
-	ret = zsock_connect(sock, address->ai_addr, address->ai_addrlen);
-	if (ret != 0) {
-		ret = -errno;
-	}
-	zsock_freeaddrinfo(address);
+		if (zsock_connect(sock, address->ai_addr, address->ai_addrlen) == 0) {
+			break;
+		}
 
-	if (ret != 0) {
+		error = -errno;
 		zsock_close(sock);
-		set_state(STATE_NO_CONNECTION, ret);
-		return -1;
+		sock = -1;
+	}
+	zsock_freeaddrinfo(addresses);
+
+	if (sock < 0) {
+		set_state(STATE_NO_CONNECTION, error);
 	}
 
 	return sock;
