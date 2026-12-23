@@ -24,6 +24,7 @@ target_sources_ifdef(CONFIG_SSH_SERVER app PRIVATE src/ssh.c)
 target_sources_ifdef(CONFIG_EBUS_INSERTER_TRIAL app PRIVATE src/trial.c)
 target_sources_ifdef(CONFIG_EBUS_INSERTER_UPDATE app PRIVATE src/update.c)
 target_sources_ifdef(CONFIG_EBUS_INSERTER_INFLUX app PRIVATE src/influx.c)
+target_sources_ifdef(CONFIG_SNTP app PRIVATE src/clock.c)
 target_include_directories(app PRIVATE ${ZEPHYR_BASE}/subsys/net/lib/ssh)
 
 # The eBUS decoder, a static library written in Rust
