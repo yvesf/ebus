@@ -195,7 +195,7 @@ ebus influx status
 The token is sent in the `Authorization` header. If the server expects it in the
 URL, write `{token}` there, for example `http://<server>/write/{token}?db=<database>`.
 `ebus influx status` never shows the token. It could also be written directly into the
-URL, so the part after the server is only shown if it contains `{token}`.
+URL, so the part after the server is not shown either.
 
 Every 10 seconds the adapter sends what it has received. If the server cannot be
 reached or refuses the request, it keeps the telegrams and tries again, at the latest

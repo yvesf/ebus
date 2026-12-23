@@ -610,10 +610,8 @@ static int cmd_status(const struct shell *sh, size_t argc, char **argv)
 
 	if (ret == 0) {
 		shell_print(sh, "URL:   not set");
-	} else if (in_url) {
-		shell_print(sh, "URL:   %s", text);
 	} else {
-		/* the token might be written directly into the URL */
+		/* there could be a token or a password in it, even next to {token} */
 		shell_print(sh, "URL:   %.*s/... (rest hidden, there could be a token in it)",
 			    host_end(text), text);
 	}
