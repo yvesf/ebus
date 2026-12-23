@@ -1,4 +1,4 @@
-use ebus_core::{parse, Framer, Line, DEFINITIONS};
+use ebus_core::{parse, Framer, InfluxLines, Line, DEFINITIONS};
 
 fn line(data: &[u8]) -> String {
     let telegram = parse(data).unwrap();
@@ -47,6 +47,87 @@ fn field_from_slave() {
 
     // without an answer only the setpoint is known
     assert!(line(&data[..14]).ends_with(" vorlauftemperaturIst=<>, vorlauftemperaturSoll=38"));
+}
+
+fn influx(data: &[u8], time: Option<u64>) -> String {
+    let telegram = parse(data).unwrap();
+    let packet = DEFINITIONS
+        .packet(telegram.primary, telegram.secondary)
+        .unwrap();
+    InfluxLines {
+        definitions: &DEFINITIONS,
+        packet,
+        telegram: &telegram,
+        time,
+    }
+    .to_string()
+}
+
+/// The expected lines are those of ebus-racket.
+#[test]
+fn influx_lines() {
+    // replacement values are left out
+    assert_eq!(
+        "heizkreisregler10.betriebsdatenRegler1.kesselTemperatur,type=data1c value=39.00\n\
+         heizkreisregler10.betriebsdatenRegler1.boilerTemperatur,type=byte value=53\n\
+         heizkreisregler10.betriebsdatenRegler1.aussenTemperatur,type=data1b value=11\n",
+        influx(
+            &[
+                0xf1, 0xfe, 0x5, 0x3, 0x08, 0x01, 0x01, 0x10, 0xff, 0x4e, 0xff, 0x35, 0x0b, 0x92,
+                0x00,
+            ],
+            None
+        )
+    );
+    // rounded to two decimals, 0 or 1 for a bit
+    assert_eq!(
+        "feuerungsautomat1.sollwertuebertragungRegler.TK_soll,type=data2b value=40.50 17\n\
+         feuerungsautomat1.sollwertuebertragungRegler.TA_ist,type=data2b value=2.90 17\n\
+         feuerungsautomat1.sollwertuebertragungRegler.L_zwang,type=data1b value=0 17\n\
+         feuerungsautomat1.sollwertuebertragungRegler.Status,type=bit value=0 17\n\
+         feuerungsautomat1.sollwertuebertragungRegler.TB_soll,type=data2b value=10.00 17\n",
+        influx(
+            &[
+                0x03, 0xf1, 0x08, 0x00, 0x08, 0x80, 0x28, 0xe6, 0x02, 0x00, 0x02, 0x00, 0x0a, 0x80,
+                0x00,
+            ],
+            Some(17)
+        )
+    );
+}
+
+#[test]
+fn influx_names() {
+    let mut telegram = parse(&[
+        0x10, 0x03, 0x05, 0x07, 0x09, 0x00, 0x01, 0x50, 0x00, 0x01, 0x00, 0xff, 0x14, 0xff, 0xa6,
+        0x00,
+    ])
+    .unwrap();
+    let packet = DEFINITIONS.packet(0x05, 0x07).unwrap();
+    let lines = |telegram: &_| {
+        InfluxLines {
+            definitions: &DEFINITIONS,
+            packet,
+            telegram,
+            time: None,
+        }
+        .to_string()
+    };
+    assert!(lines(&telegram).starts_with(
+        "heizkreisregler2.betriebsdatenFeuerungsautomat.betriebszustand,type=byteEnum \
+         value=\"\"brennerAbschalten\"\"\n\
+         heizkreisregler2.betriebsdatenFeuerungsautomat.aktion,type=byteEnum \
+         value=\"\"ausschaltenKesselpumpe\"\"\n"
+    ));
+
+    // no option with this number
+    telegram.payload.clear();
+    assert!(telegram.payload.push(0x00) && telegram.payload.push(0x06));
+    assert!(lines(&telegram).ends_with(".aktion,type=byteEnum value=\"\"<undefined:6>\"\"\n"));
+
+    // unknown device
+    telegram.source = 0x42;
+    assert_eq!("", lines(&telegram));
 }
 
 #[test]
