@@ -123,9 +123,18 @@ static void close_stuck_logins(void)
 	k_mutex_unlock(&clients_lock);
 }
 
+/* Returns the length of the key, 0 or -ENOENT if there is none */
+static ssize_t load_key(const char *name, uint8_t *buf, size_t size)
+{
+	ssize_t len = settings_load_one(name, buf, size);
+
+	/* with ZMS this is the stored length, even if only a part fits into buf */
+	return len > (ssize_t)size ? -EMSGSIZE : len;
+}
+
 static int load_host_key(uint8_t *buf, size_t size)
 {
-	ssize_t len = settings_load_one("ssh/keys/host", buf, size);
+	ssize_t len = load_key("ssh/keys/host", buf, size);
 	int ret;
 
 	if (len > 0) {
@@ -154,7 +163,7 @@ static int load_host_key(uint8_t *buf, size_t size)
 
 static int load_authorized_key(uint8_t *buf, size_t size)
 {
-	ssize_t len = settings_load_one("ssh/keys/authorized", buf, size);
+	ssize_t len = load_key("ssh/keys/authorized", buf, size);
 
 	if (len <= 0) {
 		return len < 0 ? len : -ENOENT;
