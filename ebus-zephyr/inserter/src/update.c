@@ -32,13 +32,7 @@ LOG_MODULE_REGISTER(ebus_update, LOG_LEVEL_INF);
 #define RUNNING_SLOT PARTITION_ID(slot0_partition)
 #define UPDATE_SLOT  PARTITION_ID(slot1_partition)
 
-/* MCUboot keeps its state at the end of the slot. An image must not reach that far,
- * it could otherwise request its own installation.
- */
 BUILD_ASSERT(CONFIG_MCUBOOT_UPDATE_FOOTER_SIZE > 0);
-#define IMAGE_SIZE_MAX                                                                             \
-	(PARTITION_SIZE(slot1_partition) - boot_get_image_start_offset(UPDATE_SLOT) -              \
-	 CONFIG_MCUBOOT_UPDATE_FOOTER_SIZE)
 
 /* Give up when the client sends nothing for this long */
 #define DATA_TIMEOUT K_SECONDS(30)
@@ -261,6 +255,7 @@ static bool store_image(void)
 	/* takes all that the client may send at once, so that it waits less often */
 	static uint8_t buf[CONFIG_SSH_CHANNEL_BUF_SIZE];
 	uint32_t received = 0;
+	uint32_t size_max;
 	int len;
 	int ret;
 
@@ -284,9 +279,15 @@ static bool store_image(void)
 		}
 	}
 
+	/* MCUboot keeps its state at the end of the slot. An image must not reach that
+	 * far, it could otherwise request its own installation.
+	 */
+	size_max = PARTITION_SIZE(slot1_partition) - boot_get_image_start_offset(UPDATE_SLOT) -
+		   CONFIG_MCUBOOT_UPDATE_FOOTER_SIZE;
+
 	while (len > 0) {
 		received += len;
-		if (received > IMAGE_SIZE_MAX) {
+		if (received > size_max) {
 			report("The image is too large");
 			return false;
 		}
