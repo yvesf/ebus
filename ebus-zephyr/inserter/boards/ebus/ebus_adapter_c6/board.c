@@ -6,6 +6,7 @@
 #include <zephyr/init.h>
 
 #include <hal/uart_ll.h>
+#include <hal/wdt_hal.h>
 
 /*
  * Depending on the power supply, the eBUS receive signal carries spikes of 1
@@ -22,3 +23,30 @@ void board_late_init_hook(void)
 	uart->rx_filt.glitch_filt_en = 1;
 	uart_ll_update(uart);
 }
+
+#if defined(CONFIG_WDT_ESP32) && defined(CONFIG_BOOTLOADER_MCUBOOT)
+/*
+ * MCUboot starts a watchdog, see sysbuild/mcuboot.conf. The clock driver resets
+ * the timer it belongs to, which stops it. So start it again right after that, to
+ * have no gap until the app takes over.
+ */
+#define WATCHDOG_TIMEOUT_MS 30000
+/* 1 ms at 40 MHz, the same as in the watchdog driver */
+#define WATCHDOG_PRESCALER  40000
+
+static int restart_watchdog(void)
+{
+	wdt_hal_context_t hal;
+
+	wdt_hal_init(&hal, WDT_MWDT0, WATCHDOG_PRESCALER, false);
+	wdt_hal_write_protect_disable(&hal);
+	wdt_hal_config_stage(&hal, WDT_STAGE0, WATCHDOG_TIMEOUT_MS, WDT_STAGE_ACTION_RESET_SYSTEM);
+	wdt_hal_enable(&hal);
+	wdt_hal_write_protect_enable(&hal);
+
+	return 0;
+}
+
+BUILD_ASSERT(CONFIG_CLOCK_CONTROL_INIT_PRIORITY < 31);
+SYS_INIT(restart_watchdog, PRE_KERNEL_1, 31);
+#endif
