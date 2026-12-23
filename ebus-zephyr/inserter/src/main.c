@@ -16,6 +16,7 @@
 
 #include "ebus.h"
 #include "ssh.h"
+#include "trial.h"
 #include "update.h"
 #include "wifi.h"
 
@@ -60,6 +61,9 @@ static void ebus_uart_isr(const struct device *dev, void *user_data)
 #ifdef CONFIG_WATCHDOG
 static const struct device *const watchdog = DEVICE_DT_GET(DT_ALIAS(watchdog0));
 
+/* Runs right after the driver of the watchdog. So new firmware that hangs in one
+ * of the other drivers is replaced with the previous one, too.
+ */
 static int watchdog_start(void)
 {
 	const struct wdt_timeout_cfg timeout = {
@@ -67,27 +71,34 @@ static int watchdog_start(void)
 		.window.max = WATCHDOG_TIMEOUT_MS / 2,
 		.flags = WDT_FLAG_RESET_SOC,
 	};
-	int channel;
+	int ret;
 
 	if (!device_is_ready(watchdog)) {
-		return -ENODEV;
+		ret = -ENODEV;
+		goto out;
 	}
 
-	channel = wdt_install_timeout(watchdog, &timeout);
+	ret = wdt_install_timeout(watchdog, &timeout);
+	if (ret >= 0) {
+		ret = wdt_setup(watchdog, 0);
+	}
 
-	return channel < 0 ? channel : wdt_setup(watchdog, 0);
+out:
+	if (ret < 0) {
+		LOG_ERR("no watchdog: %d", ret);
+	}
+
+	return 0;
 }
+
+BUILD_ASSERT(CONFIG_KERNEL_INIT_PRIORITY_DEVICE < 51);
+SYS_INIT(watchdog_start, PRE_KERNEL_1, 51);
 
 static void watchdog_feed(void)
 {
 	(void)wdt_feed(watchdog, 0);
 }
 #else
-static int watchdog_start(void)
-{
-	return 0;
-}
-
 static void watchdog_feed(void)
 {
 }
@@ -134,9 +145,8 @@ int main(void)
 
 	LOG_INF("version %s %s", APP_VERSION_STRING, STRINGIFY(APP_BUILD_VERSION));
 
-	ret = watchdog_start();
-	if (ret < 0) {
-		LOG_ERR("no watchdog: %d", ret);
+	if (IS_ENABLED(CONFIG_EBUS_INSERTER_TRIAL)) {
+		trial_start();
 	}
 
 	if (!device_is_ready(ebus_uart) || !gpio_is_ready_dt(&led)) {

@@ -8,6 +8,7 @@ and toggles the red LED.
 - `src/wifi.c`: connects to the stored Wi-Fi network
 - `src/ssh.c`: the shell over SSH
 - `src/update.c`: firmware update over SSH
+- `src/trial.c`: goes back to the previous firmware if nobody confirms the new one
 - `src/commands.c`: the `ebus` shell commands
 - `rust/`: C interface (`src/ebus.h`) to the decoder in
   [ebus-rust/core](../../ebus-rust/core), built by CMake with cargo
@@ -168,10 +169,12 @@ mcuboot confirm
 
 Without `mcuboot confirm`, the adapter goes back to the previous firmware on the
 next restart. It restarts by itself after 10 minutes, after a crash, or if the main
-loop hangs. So if you cannot log in any more, just wait.
+loop or a driver hangs. So if you cannot log in any more, just wait. The watchdog
+starts with the drivers: if the adapter does not come back within 12 minutes, the
+firmware hangs before that. Then unplug it and plug it in again.
 
 - An interrupted transfer does not affect the running firmware.
-- An image that is incomplete or signed with a different key is refused.
+- An image that is incomplete, too large or signed with a different key is refused.
 - `mcuboot` shows whether the running firmware is confirmed. It cannot read the
   previous firmware in the second slot, the error -5 there is normal.
 - This needs four changes to Zephyr's SSH server, which is why `west.yml` uses a
