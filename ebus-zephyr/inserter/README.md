@@ -7,6 +7,7 @@ and toggles the red LED.
 - `src/main.c`: the app: UART, logging
 - `src/wifi.c`: connects to the stored Wi-Fi network
 - `src/ssh.c`: the shell over SSH
+- `src/update.c`: firmware update over SSH
 - `src/commands.c`: the `ebus` shell commands
 - `rust/`: C interface (`src/ebus.h`) to the decoder in
   [ebus-rust/core](../../ebus-rust/core), built by CMake with cargo
@@ -19,8 +20,12 @@ from the workspace directory:
 
 ```sh
 rustup target add riscv32imac-unknown-none-elf   # once
-west build -p -b ebus_adapter_c6/esp32c6/hpcore ebus/ebus-zephyr/inserter
+west build -p --sysbuild -b ebus_adapter_c6/esp32c6/hpcore ebus/ebus-zephyr/inserter
 ```
+
+This builds the app and the bootloader MCUboot and needs a [signing key](#signing-key).
+Without `--sysbuild` you get an app without bootloader, which cannot be updated
+over SSH.
 
 Flashing replaces the firmware that came with the adapter. Save it first:
 
@@ -37,6 +42,23 @@ it once more:
 ```sh
 esptool --chip esp32c6 run
 ```
+
+### Signing key
+
+MCUboot only starts firmware that is signed with your key. Create it once, from the
+workspace directory:
+
+```sh
+mkdir -p -m 700 ~/.config/ebus-inserter
+(umask 077; python bootloader/mcuboot/scripts/imgtool.py keygen -t ed25519 \
+  -k ~/.config/ebus-inserter/signing-key.pem)
+```
+
+Keep a backup and do not commit it. Without the key, new firmware can only be
+installed over USB, together with a bootloader for a new key.
+
+To use another path, add
+`-- -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE='"/path/to/key.pem"'` to `west build`.
 
 ## Shell and settings
 
@@ -125,6 +147,35 @@ hides it again.
 - Zephyr's SSH server is experimental. Do not make it reachable from the
   internet: the adapter can have a public IPv6 address, so check that the router
   blocks incoming connections.
+
+## Update over SSH
+
+The first installation needs USB, because the bootloader cannot be installed over
+the network. After that:
+
+```sh
+ssh -i ~/.ssh/id_ebus ebus@<address> update < build/inserter/zephyr/zephyr.signed.bin
+```
+
+This takes about 30 seconds. The adapter stores the image next to the running
+firmware and restarts. The bootloader then needs another 30 seconds to swap the two,
+and the new firmware runs on trial. Log in again and keep it:
+
+```
+ebus version
+mcuboot confirm
+```
+
+Without `mcuboot confirm`, the adapter goes back to the previous firmware on the
+next restart. It restarts by itself after 10 minutes, after a crash, or if the main
+loop hangs. So if you cannot log in any more, just wait.
+
+- An interrupted transfer does not affect the running firmware.
+- An image that is incomplete or signed with a different key is refused.
+- `mcuboot` shows whether the running firmware is confirmed. It cannot read the
+  previous firmware in the second slot, the error -5 there is normal.
+- This needs four changes to Zephyr's SSH server, which is why `west.yml` uses a
+  fork.
 
 ## Simulator
 

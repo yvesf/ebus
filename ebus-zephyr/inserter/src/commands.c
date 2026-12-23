@@ -4,6 +4,7 @@
  * Shell commands of the app
  */
 
+#include <zephyr/app_version.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/shell/shell.h>
 #include <zephyr/shell/shell_log_backend.h>
@@ -35,6 +36,16 @@ static int cmd_log_off(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
+static int cmd_version(const struct shell *sh, size_t argc, char **argv)
+{
+	ARG_UNUSED(argc);
+	ARG_UNUSED(argv);
+
+	shell_print(sh, "%s %s", APP_VERSION_STRING, STRINGIFY(APP_BUILD_VERSION));
+
+	return 0;
+}
+
 SHELL_STATIC_SUBCMD_SET_CREATE(log_commands,
 	SHELL_CMD_ARG(on, NULL, "Show the log in this shell", cmd_log_on, 1, 0),
 	SHELL_CMD_ARG(off, NULL, "Hide the log in this shell", cmd_log_off, 1, 0),
@@ -43,6 +54,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(log_commands,
 
 SHELL_STATIC_SUBCMD_SET_CREATE(ebus_commands,
 	SHELL_CMD(log, &log_commands, "Log output of this shell", NULL),
+	SHELL_CMD_ARG(version, NULL, "Show the firmware version", cmd_version, 1, 0),
 	SHELL_SUBCMD_SET_END
 );
 

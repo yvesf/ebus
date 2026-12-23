@@ -6,10 +6,14 @@ manifest:
   remotes:
     - name: zephyrproject-rtos
       url-base: https://github.com/zephyrproject-rtos
+    - name: mlasch
+      url-base: https://github.com/mlasch
   projects:
     - name: zephyr
-      remote: zephyrproject-rtos
-      revision: v4.5-branch
+      # v4.5-branch and four commits from ml/ssh-exec, which allow an
+      # application to handle "ssh <host> <command>"
+      remote: mlasch
+      revision: 2073996abbd97aa22cfb510be599d499e98ccd9d
       import:
         name-allowlist:
           - hal_espressif

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Not MCUboot's example key, which everybody has. See README.md on how to create
+# this one.
+config BOOT_SIGNATURE_KEY_FILE
+	string
+	default "$(HOME)/.config/ebus-inserter/signing-key.pem"
+
+source "share/sysbuild/Kconfig"
