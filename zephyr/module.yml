@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Makes the adapter's board definition known in the whole workspace. MCUboot is
+# built as an application of its own and has to find it, too.
+name: ebus
+build:
+  settings:
+    board_root: ebus-zephyr/inserter

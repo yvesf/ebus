@@ -4,9 +4,11 @@
  * Listens on the eBUS and logs the decoded telegrams.
  */
 
+#include <zephyr/app_version.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/uart.h>
+#include <zephyr/drivers/watchdog.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_ctrl.h>
@@ -14,6 +16,7 @@
 
 #include "ebus.h"
 #include "ssh.h"
+#include "update.h"
 #include "wifi.h"
 
 LOG_MODULE_REGISTER(ebus_inserter, CONFIG_EBUS_INSERTER_LOG_LEVEL);
@@ -50,6 +53,45 @@ static void ebus_uart_isr(const struct device *dev, void *user_data)
 		}
 	}
 }
+
+/* The main loop feeds the watchdog at least every SYN_TIMEOUT. */
+#define WATCHDOG_TIMEOUT_MS 30000
+
+#ifdef CONFIG_WATCHDOG
+static const struct device *const watchdog = DEVICE_DT_GET(DT_ALIAS(watchdog0));
+
+static int watchdog_start(void)
+{
+	const struct wdt_timeout_cfg timeout = {
+		/* the ESP32 driver only restarts after twice this time */
+		.window.max = WATCHDOG_TIMEOUT_MS / 2,
+		.flags = WDT_FLAG_RESET_SOC,
+	};
+	int channel;
+
+	if (!device_is_ready(watchdog)) {
+		return -ENODEV;
+	}
+
+	channel = wdt_install_timeout(watchdog, &timeout);
+
+	return channel < 0 ? channel : wdt_setup(watchdog, 0);
+}
+
+static void watchdog_feed(void)
+{
+	(void)wdt_feed(watchdog, 0);
+}
+#else
+static int watchdog_start(void)
+{
+	return 0;
+}
+
+static void watchdog_feed(void)
+{
+}
+#endif
 
 /* called by the Rust code */
 FUNC_NORETURN void ebus_panic(uint32_t line)
@@ -90,6 +132,13 @@ int main(void)
 	int64_t last_syn = k_uptime_get();
 	int ret;
 
+	LOG_INF("version %s %s", APP_VERSION_STRING, STRINGIFY(APP_BUILD_VERSION));
+
+	ret = watchdog_start();
+	if (ret < 0) {
+		LOG_ERR("no watchdog: %d", ret);
+	}
+
 	if (!device_is_ready(ebus_uart) || !gpio_is_ready_dt(&led)) {
 		LOG_ERR("devices not ready");
 		return -ENODEV;
@@ -114,6 +163,9 @@ int main(void)
 	if (IS_ENABLED(CONFIG_SSH_SERVER)) {
 		ssh_start();
 	}
+	if (IS_ENABLED(CONFIG_EBUS_INSERTER_UPDATE)) {
+		update_start();
+	}
 
 	ret = uart_irq_callback_user_data_set(ebus_uart, ebus_uart_isr, NULL);
 	if (ret < 0) {
@@ -130,6 +182,7 @@ int main(void)
 		uint8_t byte;
 		atomic_val_t dropped;
 
+		watchdog_feed();
 		if (IS_ENABLED(CONFIG_WIFI)) {
 			wifi_check();
 		}
