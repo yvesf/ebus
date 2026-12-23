@@ -20,6 +20,11 @@ LOG_MODULE_REGISTER(ebus_wifi, LOG_LEVEL_INF);
 static struct net_mgmt_event_callback wifi_cb;
 static struct net_mgmt_event_callback ipv6_cb;
 
+/* When to try again, 0 if the driver is connecting or there is no network */
+static int64_t retry_at;
+
+#define RETRY_INTERVAL_MS 10000
+
 static const char *conn_status_txt(enum wifi_conn_status status)
 {
 	switch (status) {
@@ -67,10 +72,34 @@ static void on_ipv6_event(struct net_mgmt_event_callback *cb, uint64_t event, st
 	LOG_INF("address %s", net_addr_ntop(NET_AF_INET6, cb->info, text, sizeof(text)));
 }
 
+/* Once the driver has started to connect, it keeps trying by itself. But if it
+ * could not start, it does nothing more, and NET_REQUEST_WIFI_CONNECT_STORED does
+ * not return that error. So look at the state afterwards.
+ */
+static void connect_stored(void)
+{
+	struct net_if *iface = net_if_get_wifi_sta();
+	struct wifi_iface_status status = {.state = WIFI_STATE_DISCONNECTED};
+
+	retry_at = 0;
+
+	if (wifi_credentials_is_empty()) {
+		LOG_WRN("no network stored, add one with \"wifi cred add\"");
+		return;
+	}
+
+	(void)net_mgmt(NET_REQUEST_WIFI_CONNECT_STORED, iface, NULL, 0);
+	(void)net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, iface, &status, sizeof(status));
+
+	if (status.state < WIFI_STATE_SCANNING) {
+		LOG_ERR("connecting could not be started, next try in %d s",
+			RETRY_INTERVAL_MS / MSEC_PER_SEC);
+		retry_at = k_uptime_get() + RETRY_INTERVAL_MS;
+	}
+}
+
 void wifi_start(void)
 {
-	int ret;
-
 	net_mgmt_init_event_callback(&wifi_cb, on_wifi_event,
 				     NET_EVENT_WIFI_CONNECT_RESULT |
 				     NET_EVENT_WIFI_DISCONNECT_RESULT);
@@ -80,13 +109,12 @@ void wifi_start(void)
 	net_mgmt_init_event_callback(&ipv6_cb, on_ipv6_event, NET_EVENT_IPV6_DAD_SUCCEED);
 	net_mgmt_add_event_callback(&ipv6_cb);
 
-	if (wifi_credentials_is_empty()) {
-		LOG_WRN("no network stored, add one with \"wifi cred add\"");
-		return;
-	}
+	connect_stored();
+}
 
-	ret = net_mgmt(NET_REQUEST_WIFI_CONNECT_STORED, net_if_get_wifi_sta(), NULL, 0);
-	if (ret < 0) {
-		LOG_ERR("connecting failed: %d", ret);
+void wifi_check(void)
+{
+	if (retry_at != 0 && k_uptime_get() >= retry_at) {
+		connect_stored();
 	}
 }

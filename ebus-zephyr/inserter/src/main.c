@@ -130,6 +130,10 @@ int main(void)
 		uint8_t byte;
 		atomic_val_t dropped;
 
+		if (IS_ENABLED(CONFIG_WIFI)) {
+			wifi_check();
+		}
+
 		ret = k_msgq_get(&rx_queue, &byte, SYN_TIMEOUT);
 
 		dropped = atomic_clear(&rx_dropped);
