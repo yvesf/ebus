@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
  *
- * Listens on the eBUS and logs the decoded telegrams.
+ * Listens on the eBUS, logs the decoded telegrams and queues them for InfluxDB.
  */
 
 #include <zephyr/app_version.h>
@@ -16,6 +16,8 @@
 
 #include "clock.h"
 #include "ebus.h"
+#include "influx.h"
+#include "queue.h"
 #include "ssh.h"
 #include "trial.h"
 #include "update.h"
@@ -129,6 +131,9 @@ static void handle_telegram(const uint8_t *data, size_t len)
 	switch (ebus_decode(data, len, text, sizeof(text))) {
 	case EBUS_DECODED:
 		LOG_DBG("%s", text);
+		if (IS_ENABLED(CONFIG_EBUS_INSERTER_INFLUX)) {
+			queue_put(data, len, k_uptime_get());
+		}
 		break;
 	case EBUS_UNKNOWN:
 		LOG_DBG("no definition: %s", text);
@@ -179,6 +184,9 @@ int main(void)
 	}
 	if (IS_ENABLED(CONFIG_SNTP)) {
 		clock_start();
+	}
+	if (IS_ENABLED(CONFIG_EBUS_INSERTER_INFLUX)) {
+		influx_start();
 	}
 
 	ret = uart_irq_callback_user_data_set(ebus_uart, ebus_uart_isr, NULL);
