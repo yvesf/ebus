@@ -35,6 +35,12 @@ LOG_MODULE_REGISTER(ebus_clock, LOG_LEVEL_INF);
 /* uptime of the last answer in seconds, 0 if there was none yet */
 static atomic_t synced_at;
 
+/* Time minus uptime in milliseconds. Only changes when the clock is set, so a
+ * telegram that is sent twice has the same time.
+ */
+static int64_t uptime_offset;
+static struct k_spinlock uptime_offset_lock;
+
 static K_THREAD_STACK_DEFINE(clock_stack, 3072);
 static struct k_thread clock_thread;
 
@@ -47,11 +53,25 @@ static int64_t now_ms(void)
 	return (int64_t)now.tv_sec * MSEC_PER_SEC + now.tv_nsec / NSEC_PER_MSEC;
 }
 
+bool clock_from_uptime(int64_t uptime, int64_t *time)
+{
+	if (atomic_get(&synced_at) == 0) {
+		return false;
+	}
+
+	K_SPINLOCK(&uptime_offset_lock) {
+		*time = uptime + uptime_offset;
+	}
+
+	return true;
+}
+
 static int sync_clock(void)
 {
 	struct sntp_time answer;
 	struct timespec now;
 	int64_t before;
+	int64_t offset;
 	int ret;
 
 	ret = sntp_simple(CONFIG_EBUS_INSERTER_NTP_SERVER, ANSWER_TIMEOUT_MS, &answer);
@@ -66,6 +86,11 @@ static int sync_clock(void)
 	ret = sys_clock_settime(SYS_CLOCK_REALTIME, &now);
 	if (ret != 0) {
 		return ret;
+	}
+
+	offset = now_ms() - k_uptime_get();
+	K_SPINLOCK(&uptime_offset_lock) {
+		uptime_offset = offset;
 	}
 
 	if (atomic_set(&synced_at, MAX(1, k_uptime_seconds())) == 0) {

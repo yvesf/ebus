@@ -1,8 +1,8 @@
 # eBUS inserter for Zephyr
 
 Zephyr app for the [eBUS Adapter Shield C6](https://adapter.ebusd.eu/v5-c6/).
-So far it only listens: it logs each telegram, raw and decoded, at debug level
-and toggles the red LED.
+It listens on the bus and sends the values to InfluxDB. It also logs each telegram,
+raw and decoded, at debug level and toggles the red LED.
 
 - `src/main.c`: the app: UART, logging
 - `src/wifi.c`: connects to the stored Wi-Fi network
@@ -10,7 +10,8 @@ and toggles the red LED.
 - `src/update.c`: firmware update over SSH
 - `src/trial.c`: goes back to the previous firmware if nobody confirms the new one
 - `src/clock.c`: time from an NTP server
-- `src/influx.c`: address of the InfluxDB server
+- `src/influx.c`: sends the values to InfluxDB
+- `src/queue.c`: telegrams that have not been sent yet
 - `src/commands.c`: the other `ebus` shell commands
 - `rust/`: C interface (`src/ebus.h`) to the decoder in
   [ebus-rust/core](../../ebus-rust/core), built by CMake with cargo
@@ -182,7 +183,8 @@ also while it is starting. So if you cannot log in any more, just wait.
 
 ## InfluxDB
 
-The adapter does not send anything yet, but the server can already be stored:
+The adapter sends the values to an InfluxDB 1.x server, in the same format as
+[ebus-racket](../../ebus-racket). It starts as soon as a URL is stored:
 
 ```
 ebus influx url http://<server>:<port>/write?db=<database>
@@ -195,11 +197,25 @@ URL, write `{token}` there, for example `http://<server>/write/{token}?db=<datab
 `ebus influx status` never shows the token. It could also be written directly into the
 URL, so the part after the server is only shown if it contains `{token}`.
 
+Every 10 seconds the adapter sends what it has received. If the server cannot be
+reached or refuses the request, it keeps the telegrams and tries again, at the latest
+after a minute. There is room for about 600 telegrams, roughly 10 minutes. After that
+the oldest ones are dropped. A restart loses them, too.
+
+`ebus influx status` shows whether sending works, and otherwise the reason:
+
+- `waiting`: received, but not sent yet
+- `dropped`: lost, because there was no more room
+- `rejected`: lost, because the server did not accept the values (HTTP status 400, 413
+  or 422)
+
 - The server needs an IPv6 address. Without a name, write it in brackets:
   `http://[2001:db8::1]:8086/write?db=<database>`.
 - Only `http://`: there is not enough memory for TLS. The token and the values are
   sent unencrypted, so use this in your own network only.
-- `settings delete influx/token` and `settings delete influx/url` remove the values.
+- `settings delete influx/url` stops sending, `settings delete influx/token` removes
+  the token.
+- Do not let a second reader write the same values to the same database.
 
 ## Time
 

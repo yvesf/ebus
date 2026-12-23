@@ -1,8 +1,7 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
  *
- * eBUS parser and decoder, implemented in ../rust. Not thread-safe: call all
- * functions from the same thread.
+ * eBUS parser and decoder, implemented in ../rust
  */
 
 #ifndef EBUS_H
@@ -26,6 +25,7 @@
 /*
  * Adds a byte received from the bus. At the end of a telegram it returns
  * EBUS_FRAME and the raw bytes between the two SYNs, valid until the next call.
+ * Not thread-safe: always call it from the same thread.
  */
 int ebus_push(uint8_t byte, const uint8_t **data, size_t *len);
 
@@ -34,5 +34,16 @@ int ebus_push(uint8_t byte, const uint8_t **data, size_t *len);
  * if it does not fit. size must not be 0.
  */
 int ebus_decode(const uint8_t *data, size_t len, char *text, size_t size);
+
+/* result of ebus_influx_lines() */
+#define EBUS_NO_SPACE -1
+
+/*
+ * Writes the values of a raw telegram as lines for InfluxDB into text, with a NUL
+ * at the end. time is in nanoseconds since 1970, size must not be 0. Returns the
+ * length, 0 if there is nothing to send, or EBUS_NO_SPACE if not all of the lines
+ * fit. text is empty then.
+ */
+int ebus_influx_lines(const uint8_t *data, size_t len, uint64_t time, char *text, size_t size);
 
 #endif
