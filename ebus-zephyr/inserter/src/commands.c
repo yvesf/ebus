@@ -52,10 +52,10 @@ SHELL_STATIC_SUBCMD_SET_CREATE(log_commands,
 	SHELL_SUBCMD_SET_END
 );
 
-SHELL_STATIC_SUBCMD_SET_CREATE(ebus_commands,
-	SHELL_CMD(log, &log_commands, "Log output of this shell", NULL),
-	SHELL_CMD_ARG(version, NULL, "Show the firmware version", cmd_version, 1, 0),
-	SHELL_SUBCMD_SET_END
-);
+/* other files add their commands to it */
+SHELL_SUBCMD_SET_CREATE(ebus_commands, (ebus));
+
+SHELL_SUBCMD_ADD((ebus), log, &log_commands, "Log output of this shell", NULL, 0, 0);
+SHELL_SUBCMD_ADD((ebus), version, NULL, "Show the firmware version", cmd_version, 1, 0);
 
 SHELL_CMD_REGISTER(ebus, &ebus_commands, "eBUS inserter", NULL);

@@ -26,4 +26,10 @@ config EBUS_INSERTER_UPDATE
 	depends on EBUS_INSERTER_TRIAL
 	select IMG_ERASE_PROGRESSIVELY
 
+config EBUS_INSERTER_INFLUX
+	bool "InfluxDB"
+	default y
+	depends on NET_SOCKETS
+	select HTTP_PARSER_URL
+
 source "Kconfig.zephyr"
