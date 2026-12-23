@@ -168,10 +168,8 @@ mcuboot confirm
 ```
 
 Without `mcuboot confirm`, the adapter goes back to the previous firmware on the
-next restart. It restarts by itself after 10 minutes, after a crash, or if the main
-loop or a driver hangs. So if you cannot log in any more, just wait. The watchdog
-starts with the drivers: if the adapter does not come back within 12 minutes, the
-firmware hangs before that. Then unplug it and plug it in again.
+next restart. It restarts by itself after 10 minutes, after a crash, or if it hangs,
+also while it is starting. So if you cannot log in any more, just wait.
 
 - An interrupted transfer does not affect the running firmware.
 - An image that is incomplete, too large or signed with a different key is refused.
