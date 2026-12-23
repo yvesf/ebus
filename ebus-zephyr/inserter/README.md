@@ -9,7 +9,8 @@ and toggles the red LED.
 - `src/ssh.c`: the shell over SSH
 - `src/update.c`: firmware update over SSH
 - `src/trial.c`: goes back to the previous firmware if nobody confirms the new one
-- `src/commands.c`: the `ebus` shell commands
+- `src/influx.c`: address of the InfluxDB server
+- `src/commands.c`: the other `ebus` shell commands
 - `rust/`: C interface (`src/ebus.h`) to the decoder in
   [ebus-rust/core](../../ebus-rust/core), built by CMake with cargo
 - `boards/ebus/ebus_adapter_c6`: board definition
@@ -177,6 +178,27 @@ also while it is starting. So if you cannot log in any more, just wait.
   previous firmware in the second slot, the error -5 there is normal.
 - This needs four changes to Zephyr's SSH server, which is why `west.yml` uses a
   fork.
+
+## InfluxDB
+
+The adapter does not send anything yet, but the server can already be stored:
+
+```
+ebus influx url http://<server>:<port>/write?db=<database>
+ebus influx token <token>
+ebus influx status
+```
+
+The token is sent in the `Authorization` header. If the server expects it in the
+URL, write `{token}` there, for example `http://<server>/write/{token}?db=<database>`.
+Do not write the token itself into the URL, because `ebus influx status` shows the
+URL. It never shows the token.
+
+- The server needs an IPv6 address. Without a name, write it in brackets:
+  `http://[2001:db8::1]:8086/write?db=<database>`.
+- Only `http://`: there is not enough memory for TLS. The token and the values are
+  sent unencrypted, so use this in your own network only.
+- `settings delete influx/token` and `settings delete influx/url` remove the values.
 
 ## Simulator
 
