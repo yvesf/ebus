@@ -179,7 +179,8 @@ static void set_state(enum sender_state state, int code)
 	}
 
 	format_state(state, code, text, sizeof(text));
-	if (state == STATE_WORKING || state == STATE_NO_URL || state == STATE_NO_TIME) {
+	if (state == STATE_WORKING || state == STATE_NO_URL || state == STATE_NO_TIME ||
+	    state == STATE_STARTING) {
 		LOG_INF("%s", text);
 	} else {
 		LOG_WRN("%s", text);
@@ -282,6 +283,12 @@ static bool load_server(void)
 	if (!build_path(&url[parts.field_data[UF_PATH].off], token)) {
 		set_state(STATE_BAD_SETTINGS, 0);
 		return false;
+	}
+
+	/* The settings are fine now. Other errors stay until something has been sent. */
+	if (status.state == STATE_NO_URL || status.state == STATE_NO_TOKEN ||
+	    status.state == STATE_BAD_SETTINGS) {
+		set_state(STATE_STARTING, 0);
 	}
 
 	return true;
