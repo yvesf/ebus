@@ -126,6 +126,14 @@ static int cmd_token(const struct shell *sh, size_t argc, char **argv)
 	return save(sh, TOKEN_KEY, argv[1]);
 }
 
+/* Length of the URL up to the path */
+static int host_end(const char *url)
+{
+	const char *host = strstr(url, "://");
+
+	return host == NULL ? 0 : strlen("://") + (host - url) + strcspn(host + 3, "/?");
+}
+
 static int cmd_status(const struct shell *sh, size_t argc, char **argv)
 {
 	char text[VALUE_MAX];
@@ -151,7 +159,16 @@ static int cmd_status(const struct shell *sh, size_t argc, char **argv)
 
 	in_url = strstr(text, TOKEN_PLACEHOLDER) != NULL;
 
-	shell_print(sh, "URL:   %s", ret > 0 ? text : "not set");
+	if (ret == 0) {
+		shell_print(sh, "URL:   not set");
+	} else if (in_url) {
+		shell_print(sh, "URL:   %s", text);
+	} else {
+		/* the token might be written directly into the URL */
+		shell_print(sh, "URL:   %.*s/... (rest hidden, there could be a token in it)",
+			    host_end(text), text);
+	}
+
 	if (has_token) {
 		shell_print(sh, "token: set, sent in the %s",
 			    in_url ? "URL" : "Authorization header");
