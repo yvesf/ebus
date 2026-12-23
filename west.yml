@@ -10,10 +10,11 @@ manifest:
       url-base: https://github.com/mlasch
   projects:
     - name: zephyr
-      # v4.5-branch and four commits from ml/ssh-exec, which allow an
-      # application to handle "ssh <host> <command>"
+      # v4.5-branch and five commits from ml/ssh-mlkem, which allow an
+      # application to handle "ssh <host> <command>" and add a post-quantum key
+      # exchange
       remote: mlasch
-      revision: 2073996abbd97aa22cfb510be599d499e98ccd9d
+      revision: ec1c506771c041f500dda6c47bc4f71b120a24f7
       import:
         name-allowlist:
           - hal_espressif
@@ -25,5 +26,11 @@ manifest:
           - tf-psa-crypto
           - tinycbor
           - zcbor
+    - name: mlkem-native
+      # v2.1.0 and the files that make it a Zephyr module, for the post-quantum
+      # key exchange of the SSH server
+      remote: mlasch
+      revision: 7be7cd269b652a4cd2559a39bea0083a46f2c3bf
+      path: modules/crypto/mlkem-native
   self:
     path: ebus

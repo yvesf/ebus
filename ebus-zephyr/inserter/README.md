@@ -178,7 +178,7 @@ also while it is starting. So if you cannot log in any more, just wait.
 - An image that is incomplete, too large or signed with a different key is refused.
 - `mcuboot` shows whether the running firmware is confirmed. It cannot read the
   previous firmware in the second slot, the error -5 there is normal.
-- This needs four changes to Zephyr's SSH server, which is why `west.yml` uses a
+- This needs changes to Zephyr's SSH server, which is why `west.yml` uses a
   fork.
 
 ## InfluxDB
