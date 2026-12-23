@@ -9,6 +9,7 @@ and toggles the red LED.
 - `src/ssh.c`: the shell over SSH
 - `src/update.c`: firmware update over SSH
 - `src/trial.c`: goes back to the previous firmware if nobody confirms the new one
+- `src/clock.c`: time from an NTP server
 - `src/influx.c`: address of the InfluxDB server
 - `src/commands.c`: the other `ebus` shell commands
 - `rust/`: C interface (`src/ebus.h`) to the decoder in
@@ -199,6 +200,23 @@ URL, so the part after the server is only shown if it contains `{token}`.
 - Only `http://`: there is not enough memory for TLS. The token and the values are
   sent unencrypted, so use this in your own network only.
 - `settings delete influx/token` and `settings delete influx/url` remove the values.
+
+## Time
+
+The values need the time at which they were received. The adapter gets it from
+`2.pool.ntp.org` after each start and then once an hour. To use another server, add
+`-- -DCONFIG_EBUS_INSERTER_NTP_SERVER='"<name>"'` to `west build`. It has to have an
+IPv6 address.
+
+`ebus time` shows the time in UTC. If it stays `not set`, check the DNS server:
+
+```
+net dns
+net dns query 2.pool.ntp.org AAAA
+```
+
+The adapter takes the DNS server from the router advertisements (RDNSS), it does
+not use DHCPv6.
 
 ## Simulator
 

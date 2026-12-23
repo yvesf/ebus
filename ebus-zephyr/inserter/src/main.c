@@ -14,6 +14,7 @@
 #include <zephyr/logging/log_ctrl.h>
 #include <zephyr/settings/settings.h>
 
+#include "clock.h"
 #include "ebus.h"
 #include "ssh.h"
 #include "trial.h"
@@ -175,6 +176,9 @@ int main(void)
 	}
 	if (IS_ENABLED(CONFIG_EBUS_INSERTER_UPDATE)) {
 		update_start();
+	}
+	if (IS_ENABLED(CONFIG_SNTP)) {
+		clock_start();
 	}
 
 	ret = uart_irq_callback_user_data_set(ebus_uart, ebus_uart_isr, NULL);

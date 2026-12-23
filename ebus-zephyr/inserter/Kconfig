@@ -32,4 +32,12 @@ config EBUS_INSERTER_INFLUX
 	depends on NET_SOCKETS
 	select HTTP_PARSER_URL
 
+config EBUS_INSERTER_NTP_SERVER
+	string "Time server"
+	default "2.pool.ntp.org"
+	depends on SNTP
+	help
+	  Has to have an IPv6 address. In pool.ntp.org these are only the names
+	  that start with "2.".
+
 source "Kconfig.zephyr"
