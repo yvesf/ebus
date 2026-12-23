@@ -7,8 +7,8 @@
  *   influx/token  sent in the Authorization header, if it is not in the URL
  *
  * Telegrams stay in the queue until the server has confirmed them. If the answer
- * gets lost, they are sent again. That does no harm, InfluxDB overwrites values
- * that have the same name and time.
+ * gets lost, they are sent again with the same time. That does no harm, InfluxDB
+ * overwrites values that have the same name and time.
  */
 
 #include <ctype.h>
@@ -428,7 +428,8 @@ static enum result send_batch(void)
 			break;
 		}
 
-		if (!clock_from_uptime(entry.uptime, &time)) {
+		time = entry.time;
+		if (entry.is_uptime && !clock_from_uptime(entry.time, &time)) {
 			set_state(STATE_NO_TIME, 0);
 			return RESULT_FAILED;
 		}

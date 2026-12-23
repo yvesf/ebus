@@ -38,7 +38,7 @@ config EBUS_INSERTER_QUEUE_SIZE
 	default 16384
 	depends on EBUS_INSERTER_INFLUX
 	help
-	  Has to be a power of two. A telegram needs about 26 bytes, and there is
+	  Has to be a power of two. A telegram needs about 27 bytes, and there is
 	  about one per second.
 
 	  The memory that is left over is the heap for the encryption of the SSH
