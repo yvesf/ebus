@@ -191,8 +191,8 @@ ebus influx status
 
 The token is sent in the `Authorization` header. If the server expects it in the
 URL, write `{token}` there, for example `http://<server>/write/{token}?db=<database>`.
-Do not write the token itself into the URL, because `ebus influx status` shows the
-URL. It never shows the token.
+`ebus influx status` never shows the token. It could also be written directly into the
+URL, so the part after the server is only shown if it contains `{token}`.
 
 - The server needs an IPv6 address. Without a name, write it in brackets:
   `http://[2001:db8::1]:8086/write?db=<database>`.
