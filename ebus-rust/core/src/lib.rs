@@ -11,12 +11,14 @@ mod crc;
 pub mod decode;
 pub mod definitions;
 mod framer;
+mod influx;
 mod line;
 pub mod telegram;
 #[cfg(feature = "xml")]
 pub mod xml;
 
 pub use framer::{Framer, Overflow};
+pub use influx::InfluxLines;
 pub use line::Line;
 pub use telegram::{parse, Telegram};
 

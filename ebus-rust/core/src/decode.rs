@@ -44,14 +44,27 @@ impl fmt::Display for Value<'_> {
     }
 }
 
-/// Reads a field from a telegram. Returns None for a replacement value
-/// (Ersatzwert), or if the telegram has no answer or is too short.
-pub fn decode<'a>(field: &Field<'a>, telegram: &'a Telegram) -> Option<Value<'a>> {
+/// The payload from the position of the field on
+fn data<'a>(field: &Field, telegram: &'a Telegram) -> Option<&'a [u8]> {
     let payload = match field.source {
         Source::Master => &telegram.payload,
         Source::Slave => &telegram.answer.as_ref()?.payload,
     };
-    let data = payload.get(field.offset as usize..)?;
+    payload.get(field.offset as usize..)
+}
+
+/// The number of an enum option, also if there is no name for it
+pub(crate) fn enum_value(field: &Field, telegram: &Telegram) -> Option<u8> {
+    match field.kind {
+        Kind::ByteEnum(_) => data(field, telegram)?.first().copied(),
+        _ => None,
+    }
+}
+
+/// Reads a field from a telegram. Returns None for a replacement value
+/// (Ersatzwert), or if the telegram has no answer or is too short.
+pub fn decode<'a>(field: &Field<'a>, telegram: &'a Telegram) -> Option<Value<'a>> {
+    let data = data(field, telegram)?;
     match field.kind {
         Kind::Byte => byte(data),
         Kind::Data1b => data1b(data),
