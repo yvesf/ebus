@@ -32,6 +32,14 @@ LOG_MODULE_REGISTER(ebus_update, LOG_LEVEL_INF);
 #define RUNNING_SLOT PARTITION_ID(slot0_partition)
 #define UPDATE_SLOT  PARTITION_ID(slot1_partition)
 
+/* MCUboot keeps its state at the end of the slot. An image must not reach that far,
+ * it could otherwise request its own installation.
+ */
+BUILD_ASSERT(CONFIG_MCUBOOT_UPDATE_FOOTER_SIZE > 0);
+#define IMAGE_SIZE_MAX                                                                             \
+	(PARTITION_SIZE(slot1_partition) - boot_get_image_start_offset(UPDATE_SLOT) -              \
+	 CONFIG_MCUBOOT_UPDATE_FOOTER_SIZE)
+
 /* Give up when the client sends nothing for this long */
 #define DATA_TIMEOUT K_SECONDS(30)
 
@@ -278,6 +286,10 @@ static bool store_image(void)
 
 	while (len > 0) {
 		received += len;
+		if (received > IMAGE_SIZE_MAX) {
+			report("The image is too large");
+			return false;
+		}
 
 		/* the buffer is full except at the end */
 		ret = flash_img_buffered_write(&flash, buf, len, len < sizeof(buf));
