@@ -35,9 +35,7 @@ LOG_MODULE_REGISTER(ebus_clock, LOG_LEVEL_INF);
 /* uptime of the last answer in seconds, 0 if there was none yet */
 static atomic_t synced_at;
 
-/* Time minus uptime in milliseconds. Only changes when the clock is set, so a
- * telegram that is sent twice has the same time.
- */
+/* Time minus uptime in milliseconds */
 static int64_t uptime_offset;
 static struct k_spinlock uptime_offset_lock;
 

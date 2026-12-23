@@ -16,14 +16,17 @@
 #define TELEGRAM_MAX 128
 
 struct queue_entry {
-	/* k_uptime_get() when the telegram was received */
-	int64_t uptime;
+	/* When the telegram was received, in milliseconds since 1970. If the clock was
+	 * not set at that moment, k_uptime_get().
+	 */
+	int64_t time;
+	bool is_uptime;
 	size_t len;
 	uint8_t data[TELEGRAM_MAX];
 };
 
 /* Does not wait for the network, only for others that access the queue. */
-void queue_put(const uint8_t *data, size_t len, int64_t uptime);
+void queue_put(const uint8_t *data, size_t len, int64_t time, bool is_uptime);
 
 /* Position of the oldest telegram */
 uint32_t queue_start(void);

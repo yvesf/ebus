@@ -17,8 +17,9 @@
 BUILD_ASSERT(IS_POWER_OF_TWO(SIZE));
 
 struct header {
-	int64_t uptime;
+	int64_t time;
 	uint8_t len;
+	bool is_uptime;
 } __packed;
 
 BUILD_ASSERT(TELEGRAM_MAX <= UINT8_MAX);
@@ -59,9 +60,9 @@ static void remove_oldest(void)
 	waiting--;
 }
 
-void queue_put(const uint8_t *data, size_t len, int64_t uptime)
+void queue_put(const uint8_t *data, size_t len, int64_t time, bool is_uptime)
 {
-	const struct header header = {.uptime = uptime, .len = len};
+	const struct header header = {.time = time, .len = len, .is_uptime = is_uptime};
 
 	if (len > TELEGRAM_MAX) {
 		return;
@@ -107,7 +108,8 @@ bool queue_read(uint32_t *pos, struct queue_entry *entry)
 	found = *pos != end;
 	if (found) {
 		copy_out(*pos, &header, sizeof(header));
-		entry->uptime = header.uptime;
+		entry->time = header.time;
+		entry->is_uptime = header.is_uptime;
 		entry->len = header.len;
 		copy_out(*pos + sizeof(header), entry->data, header.len);
 		*pos += sizeof(header) + header.len;

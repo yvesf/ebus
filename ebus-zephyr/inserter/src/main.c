@@ -116,6 +116,17 @@ FUNC_NORETURN void ebus_panic(uint32_t line)
 	CODE_UNREACHABLE;
 }
 
+/* Fixes the time now, so that it stays the same when the clock is corrected before
+ * the telegram is sent again.
+ */
+static void queue_telegram(const uint8_t *data, size_t len)
+{
+	int64_t time = k_uptime_get();
+	bool is_uptime = !clock_from_uptime(time, &time);
+
+	queue_put(data, len, time, is_uptime);
+}
+
 static void handle_telegram(const uint8_t *data, size_t len)
 {
 	static char text[TEXT_MAX];
@@ -132,7 +143,7 @@ static void handle_telegram(const uint8_t *data, size_t len)
 	case EBUS_DECODED:
 		LOG_DBG("%s", text);
 		if (IS_ENABLED(CONFIG_EBUS_INSERTER_INFLUX)) {
-			queue_put(data, len, k_uptime_get());
+			queue_telegram(data, len);
 		}
 		break;
 	case EBUS_UNKNOWN:
