@@ -343,7 +343,7 @@ static int on_response(struct http_response *response, enum http_final_call fina
 	return 0;
 }
 
-/* Returns the HTTP status, or 0 if there was no answer */
+/* Returns the HTTP status, or 0 if there was no complete answer */
 static int post(const char *body, size_t len)
 {
 	static struct http_request request;
@@ -382,8 +382,12 @@ static int post(const char *body, size_t len)
 	ret = http_client_req(sock, &request, ANSWER_TIMEOUT_MS, &http_status);
 	zsock_close(sock);
 
-	if (http_status == 0) {
-		set_state(STATE_NO_ANSWER, ret < 0 ? ret : 0);
+	/* on_response() is also called for a part of the answer. If the rest is missing,
+	 * the status does not count.
+	 */
+	if (ret < 0 || http_status == 0) {
+		set_state(STATE_NO_ANSWER, MIN(ret, 0));
+		return 0;
 	}
 
 	return http_status;
