@@ -10,11 +10,11 @@ manifest:
       url-base: https://github.com/mlasch
   projects:
     - name: zephyr
-      # v4.5-branch and five commits from ml/ssh-mlkem, which allow an
-      # application to handle "ssh <host> <command>" and add a post-quantum key
-      # exchange
+      # v4.5-branch and seven commits from ml/w5500, which allow an application
+      # to handle "ssh <host> <command>", add a post-quantum key exchange and
+      # make Ethernet with the W5500 work, also next to Wi-Fi
       remote: mlasch
-      revision: ec1c506771c041f500dda6c47bc4f71b120a24f7
+      revision: 969cdc362f833626a907143259bd1662951d7dc9
       import:
         name-allowlist:
           - hal_espressif
