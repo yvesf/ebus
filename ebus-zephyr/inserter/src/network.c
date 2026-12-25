@@ -7,6 +7,7 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/net/dns_resolve.h>
 #include <zephyr/net/net_event.h>
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
@@ -29,6 +30,9 @@ static const char *type_txt(struct net_if *iface)
 /* Zephyr keeps the prefixes and the router of an interface without link until they
  * expire. If both interfaces are in the same network, everything could then still be
  * sent to the dead one, including the answers to SSH connections over the other one.
+ *
+ * The DNS server belongs to the interface that received it first. When the other one
+ * receives the same server, Zephyr ignores that, so it has to be removed as well.
  */
 static void forget_network(struct net_if *iface)
 {
@@ -50,10 +54,12 @@ static void forget_network(struct net_if *iface)
 			break;
 		}
 	}
+
+	(void)dns_resolve_remove(dns_resolve_get_default(), net_if_get_by_iface(iface));
 }
 
-/* The DNS server belongs to the interface that received the last router
- * advertisement. Ask for a new one instead of waiting for up to several minutes.
+/* The DNS server comes with the next router advertisement. Ask for one instead of
+ * waiting for up to several minutes.
  */
 static void ask_for_router(struct net_if *iface, void *user_data)
 {
@@ -62,23 +68,37 @@ static void ask_for_router(struct net_if *iface, void *user_data)
 	}
 }
 
+static bool has_dns_server(void)
+{
+	const struct dns_resolve_context *dns = dns_resolve_get_default();
+
+	ARRAY_FOR_EACH_PTR(dns->servers, server) {
+		if (server->dns_server_addr.ss_family != 0) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 /* Zephyr asks for a router only for a few seconds after the link comes up. If the
  * switch does not forward anything yet at that time, the interface has no address until
  * the router sends its next advertisement on its own, which takes minutes. So keep
- * asking.
+ * asking, also if there is no DNS server after the other interface lost its link.
  */
-static void ask_again_without_router(struct net_if *iface, void *user_data)
+static void ask_again(struct net_if *iface, void *user_data)
 {
 	ARG_UNUSED(user_data);
 
-	if (net_if_is_up(iface) && net_if_ipv6_router_find_default(iface, NULL) == NULL) {
+	if (net_if_is_up(iface) &&
+	    (net_if_ipv6_router_find_default(iface, NULL) == NULL || !has_dns_server())) {
 		net_if_start_rs(iface);
 	}
 }
 
 static void check_routers(struct k_work *work)
 {
-	net_if_foreach(ask_again_without_router, NULL);
+	net_if_foreach(ask_again, NULL);
 	(void)k_work_reschedule(k_work_delayable_from_work(work), ROUTER_CHECK_PERIOD);
 }
 
