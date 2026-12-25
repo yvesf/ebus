@@ -17,6 +17,7 @@
 #include "clock.h"
 #include "ebus.h"
 #include "influx.h"
+#include "network.h"
 #include "queue.h"
 #include "ssh.h"
 #include "trial.h"
@@ -183,6 +184,9 @@ int main(void)
 		LOG_ERR("settings not available: %d", ret);
 	}
 
+	if (IS_ENABLED(CONFIG_NETWORKING)) {
+		network_start();
+	}
 	/* can block longer than rx_queue lasts, so before the UART is started */
 	if (IS_ENABLED(CONFIG_WIFI)) {
 		wifi_start();

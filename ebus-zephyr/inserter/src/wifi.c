@@ -6,9 +6,7 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
-#include <zephyr/net/net_event.h>
 #include <zephyr/net/net_if.h>
-#include <zephyr/net/net_ip.h>
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/wifi_credentials.h>
 #include <zephyr/net/wifi_mgmt.h>
@@ -18,7 +16,6 @@
 LOG_MODULE_REGISTER(ebus_wifi, LOG_LEVEL_INF);
 
 static struct net_mgmt_event_callback wifi_cb;
-static struct net_mgmt_event_callback ipv6_cb;
 
 /* When to try again, 0 if the driver is connecting or there is no network */
 static int64_t retry_at;
@@ -58,20 +55,6 @@ static void on_wifi_event(struct net_mgmt_event_callback *cb, uint64_t event, st
 	}
 }
 
-static void on_ipv6_event(struct net_mgmt_event_callback *cb, uint64_t event, struct net_if *iface)
-{
-	char text[NET_IPV6_ADDR_LEN];
-
-	ARG_UNUSED(event);
-	ARG_UNUSED(iface);
-
-	if (cb->info == NULL) {
-		return;
-	}
-
-	LOG_INF("address %s", net_addr_ntop(NET_AF_INET6, cb->info, text, sizeof(text)));
-}
-
 /* Once the driver has started to connect, it keeps trying by itself. But if it
  * could not start, it does nothing more, and NET_REQUEST_WIFI_CONNECT_STORED does
  * not return that error. So look at the state afterwards.
@@ -104,10 +87,6 @@ void wifi_start(void)
 				     NET_EVENT_WIFI_CONNECT_RESULT |
 				     NET_EVENT_WIFI_DISCONNECT_RESULT);
 	net_mgmt_add_event_callback(&wifi_cb);
-
-	/* the address can be used from here on */
-	net_mgmt_init_event_callback(&ipv6_cb, on_ipv6_event, NET_EVENT_IPV6_DAD_SUCCEED);
-	net_mgmt_add_event_callback(&ipv6_cb);
 
 	connect_stored();
 }

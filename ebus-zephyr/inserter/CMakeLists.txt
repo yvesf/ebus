@@ -19,6 +19,7 @@ if(EXISTS "${git_dir}/index")
 endif()
 
 target_sources(app PRIVATE src/main.c src/commands.c)
+target_sources_ifdef(CONFIG_NETWORKING app PRIVATE src/network.c)
 target_sources_ifdef(CONFIG_WIFI app PRIVATE src/wifi.c)
 target_sources_ifdef(CONFIG_SSH_SERVER app PRIVATE src/ssh.c)
 target_sources_ifdef(CONFIG_EBUS_INSERTER_TRIAL app PRIVATE src/trial.c)

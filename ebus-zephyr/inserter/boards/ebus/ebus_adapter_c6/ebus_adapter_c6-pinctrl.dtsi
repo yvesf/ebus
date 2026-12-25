@@ -22,4 +22,13 @@
 			pinmux = <RMT_OUT0_GPIO23>;
 		};
 	};
+
+	/* MISO is on GPIO21 on some versions of the board, see board.c */
+	spi2_w5500: spi2_w5500 {
+		group1 {
+			pinmux = <SPIM2_SCLK_GPIO3>,
+				 <SPIM2_MOSI_GPIO2>,
+				 <SPIM2_MISO_GPIO0>;
+		};
+	};
 };
