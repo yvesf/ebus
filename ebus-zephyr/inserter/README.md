@@ -110,12 +110,13 @@ the addresses. After a restart the adapter connects by itself.
 Ethernet needs a [USR-ES1 module with a W5500](https://adapter.ebusd.eu/v5-c6/#ethernet)
 on W1 and USRL. Unplug the adapter before adding it: a module in the wrong position can
 destroy the adapter. The other kind of W5500 module, for USRL and W2, is not supported.
+Neither are versions of the board with MISO on GPIO21 instead of GPIO0.
 
 There is nothing to configure. The log shows whether the module was found, and the
 address:
 
 ```
-Ethernet module found, MISO on GPIO21
+W5500 Initialized
 Ethernet: link up
 Ethernet: address 2001:db8::1
 ```
@@ -277,7 +278,7 @@ network and no SSH.
 | 12/13 | USB                 | `usb_serial`, console    |
 | 3     | Ethernet SCLK       | `spi2`                   |
 | 2     | Ethernet MOSI       | `spi2`                   |
-| 0/21  | Ethernet MISO, depends on the version of the board | `spi2`, found by `board.c` |
+| 0     | Ethernet MISO       | `spi2`                   |
 | 18    | Ethernet chip select | `spi2`                  |
 | 19    | Ethernet interrupt  | `w5500`                  |
 | 1     | Ethernet reset      | `w5500`                  |
