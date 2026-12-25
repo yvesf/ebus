@@ -16,6 +16,8 @@
 
 LOG_MODULE_REGISTER(ebus_network, LOG_LEVEL_INF);
 
+#define ROUTER_CHECK_PERIOD K_SECONDS(5)
+
 static struct net_mgmt_event_callback if_cb;
 static struct net_mgmt_event_callback ipv6_cb;
 
@@ -60,6 +62,28 @@ static void ask_for_router(struct net_if *iface, void *user_data)
 	}
 }
 
+/* Zephyr asks for a router only for a few seconds after the link comes up. If the
+ * switch does not forward anything yet at that time, the interface has no address until
+ * the router sends its next advertisement on its own, which takes minutes. So keep
+ * asking.
+ */
+static void ask_again_without_router(struct net_if *iface, void *user_data)
+{
+	ARG_UNUSED(user_data);
+
+	if (net_if_is_up(iface) && net_if_ipv6_router_find_default(iface, NULL) == NULL) {
+		net_if_start_rs(iface);
+	}
+}
+
+static void check_routers(struct k_work *work)
+{
+	net_if_foreach(ask_again_without_router, NULL);
+	(void)k_work_reschedule(k_work_delayable_from_work(work), ROUTER_CHECK_PERIOD);
+}
+
+static K_WORK_DELAYABLE_DEFINE(router_check, check_routers);
+
 static void on_if_event(struct net_mgmt_event_callback *cb, uint64_t event, struct net_if *iface)
 {
 	ARG_UNUSED(cb);
@@ -100,4 +124,6 @@ void network_start(void)
 	/* the address can be used from here on */
 	net_mgmt_init_event_callback(&ipv6_cb, on_ipv6_event, NET_EVENT_IPV6_DAD_SUCCEED);
 	net_mgmt_add_event_callback(&ipv6_cb);
+
+	(void)k_work_schedule(&router_check, ROUTER_CHECK_PERIOD);
 }
