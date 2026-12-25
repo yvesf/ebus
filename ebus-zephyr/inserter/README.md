@@ -6,6 +6,7 @@ raw and decoded, at debug level and toggles the red LED.
 
 - `src/main.c`: the app: UART, logging
 - `src/wifi.c`: connects to the stored Wi-Fi network
+- `src/network.c`: lets Wi-Fi and Ethernet take over from each other
 - `src/ssh.c`: the shell over SSH
 - `src/update.c`: firmware update over SSH
 - `src/trial.c`: goes back to the previous firmware if nobody confirms the new one
@@ -103,6 +104,30 @@ the addresses. After a restart the adapter connects by itself.
   `wifi cred delete "<SSID>"` and `wifi disconnect` in the USB shell and wait for
   `disconnected` in the log
 - `wifi cred list` shows the passphrase in plain text
+
+## Ethernet
+
+Ethernet needs a [USR-ES1 module with a W5500](https://adapter.ebusd.eu/v5-c6/#ethernet)
+on W1 and USRL. Unplug the adapter before adding it: a module in the wrong position can
+destroy the adapter. The other kind of W5500 module, for USRL and W2, is not supported.
+
+There is nothing to configure. The log shows whether the module was found, and the
+address:
+
+```
+Ethernet module found, MISO on GPIO21
+Ethernet: link up
+Ethernet: address 2001:db8::1
+```
+
+The adapter looks for the module only when it starts. `net iface` shows both interfaces.
+
+Wi-Fi stays on and has its own address. SSH works with either address, and the answers
+take the same way back. If both are in the same network, the adapter sends the values to
+InfluxDB through Wi-Fi while that is connected. If one of the two loses its link, the
+other one takes over; SSH sessions over the lost one end.
+`wifi disconnect` turns Wi-Fi off until the next restart, `wifi cred delete "<SSID>"`
+permanently.
 
 ## SSH
 
@@ -237,8 +262,8 @@ not use DHCPv6.
 ## Simulator
 
 The app also runs in the simulator (`-b native_sim/native/64`) with an overlay
-that sets the alias `ebus-uart` to `&uart1` and enables it. It has no Wi-Fi
-and no SSH.
+that sets the alias `ebus-uart` to `&uart1` and enables it. It has no
+network and no SSH.
 
 ## Pins
 
@@ -250,6 +275,13 @@ and no SSH.
 | 23    | RGB LED             | alias `led-strip`        |
 | 9     | button              | alias `sw0`              |
 | 12/13 | USB                 | `usb_serial`, console    |
+| 3     | Ethernet SCLK       | `spi2`                   |
+| 2     | Ethernet MOSI       | `spi2`                   |
+| 0/21  | Ethernet MISO, depends on the version of the board | `spi2`, found by `board.c` |
+| 18    | Ethernet chip select | `spi2`                  |
+| 19    | Ethernet interrupt  | `w5500`                  |
+| 1     | Ethernet reset      | `w5500`                  |
+| 7     | 3.3 V from the Ethernet module, do not use | not configured |
 
 eBUS TX is left out on purpose. The adapter documentation does not give the idle
 level, and the wrong one could block the bus.
